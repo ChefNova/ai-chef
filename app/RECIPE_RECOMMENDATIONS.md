@@ -2,7 +2,7 @@
 
 Recipes use Groq first when a Groq key is available, with Gemini as fallback on API errors, timeouts, empty content, or invalid recipe output. Either provider works on its own. A valid empty recipe list is respected and does not trigger fallback.
 
-Keys come from the groceries tab, otherwise `GROQ_API_KEY` / `GEMINI_API_KEY`. Local development settings can go in `app/.env`; see `.env.example`.
+Keys come from AI keys in the sidebar, otherwise `GROQ_API_KEY` / `GEMINI_API_KEY`. Local development settings can go in `app/.env`; see `.env.example`.
 
 | Provider | Recipe model | Response |
 | --- | --- | --- |

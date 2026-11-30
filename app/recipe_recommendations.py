@@ -185,7 +185,7 @@ def recommend_recipes(
     if not key and not groq_key:
         return RecommendationResult(
             False,
-            "Add a Groq or Gemini API key on the receipt tab, or set GROQ_API_KEY or GEMINI_API_KEY. Nothing was sent.",
+            "Add a Groq or Gemini API key under AI keys in the sidebar, or set GROQ_API_KEY or GEMINI_API_KEY. Nothing was sent.",
             [],
         )
     prompt = build_prompt(items, constraints)
