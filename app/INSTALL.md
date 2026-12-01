@@ -72,6 +72,24 @@ cp .streamlit/secrets.toml.example .streamlit/secrets.toml
 
 `.streamlit/secrets.toml` is git-ignored. On Streamlit Community Cloud, paste the same `[auth]` block into *App settings → Secrets* with the deployed `redirect_uri`.
 
+## 5c — Hosted database (Supabase), for deployment
+
+Locally, accounts and pantries live in `data/chefnova.db` and persist. Streamlit Community Cloud's disk is wiped whenever the app restarts or redeploys, so the deployed app needs a database outside the app. ChefNova uses Postgres when `CHEFNOVA_DATABASE_URL` is set, and SQLite otherwise. The code and tables are the same; the tables are created on first start.
+
+1. Create a free project at [supabase.com](https://supabase.com). Save the database password.
+2. In the project, click **Connect** and copy the **Session pooler** URI. Streamlit Cloud only reaches IPv4 addresses, and Supabase's direct connection is IPv6, so use the pooler. Replace `[YOUR-PASSWORD]` with the database password.
+3. In Streamlit Cloud, open *App settings → Secrets* and add it as a root-level key, **above** the `[auth]` block:
+
+   ```toml
+   CHEFNOVA_DATABASE_URL = "postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres"
+   ```
+
+4. Save. The app restarts, creates its tables, and from then on accounts survive restarts.
+
+To use Supabase locally too, put the same line in `app/.env` (git-ignored). Leave it out to keep using the local SQLite file. This URL is the app's own credential: users still enter their own Gemini and Groq keys in the app.
+
+Row-level security is turned on for every ChefNova table, with no policies, so Supabase's public REST API cannot read them; the app connects as the table owner, which RLS does not limit. Tests never use `CHEFNOVA_DATABASE_URL`. To run the storage tests against Postgres, set `CHEFNOVA_TEST_DATABASE_URL`; each run uses a throwaway schema and drops it.
+
 ## 6 — Run the app
 
 ```bash

@@ -20,6 +20,9 @@ def isolated_database(tmp_path, monkeypatch):
     """Point every test at its own file, so no test can touch a developer's real pantry."""
     path = tmp_path / "chefnova-test.db"
     monkeypatch.setenv("CHEFNOVA_DB_PATH", str(path))
+    # A Supabase URL in app/.env must never receive test data. Set empty rather than removed:
+    # load_dotenv never overrides a variable that exists, so child processes stay on SQLite too.
+    monkeypatch.setenv("CHEFNOVA_DATABASE_URL", "")
     return path
 
 

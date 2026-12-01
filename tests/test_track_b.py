@@ -109,3 +109,20 @@ def test_fisher_exact_matches_known_values():
     # Fisher's tea-tasting table (3/4 vs 1/4): two-sided p = 34/70.
     assert tb.fisher_exact(3, 4, 1, 4) == pytest.approx(34 / 70)
     assert tb.fisher_exact(5, 5, 5, 5) == pytest.approx(1.0)
+
+
+def test_saved_label_replay_compares_regex_and_labels_on_the_same_recipes(monkeypatch, store):
+    from validation.track_b import saved_labels as sl
+
+    def plant_labeller(key, model, system, user, usage, timeout=60.0):
+        # "Plant" for everything except Parmesan, which is disputed, as a careful labeller would say.
+        return json.dumps({"results": [{"ingredient": n, "non_vegetarian": "disputed" if "parmesan" in n else "no",
+                                        "non_vegan": "yes" if "parmesan" in n else "no", "contains_peanut": "no"}
+                                       for n in json.loads(user)]})
+
+    monkeypatch.setattr(sl, "groq_json", plant_labeller)
+    replay = sl.part_b(store, "fake", pause=0)
+    assert replay["recipes"] == 222
+    assert replay["regex_wrongly_hidden"] == 14  # the report's figure, recomputed from the saved samples
+    assert replay["labels_wrongly_hidden"] == 0
+    assert replay["labels_disputed_warned"] > 0 and replay["labels_unsafe_passed"] == 0

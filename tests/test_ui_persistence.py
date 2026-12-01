@@ -501,7 +501,14 @@ def test_unusable_database_shows_an_error_instead_of_crashing(tmp_path, monkeypa
     assert any("could not open its saved pantry" in error.value for error in session.error)
 
 
+def save_labels(*names, **values):
+    """Saved plant-safe labels, so the default vegetarian profile can show these recipes with no AI key."""
+    label = {"non_vegetarian": "no", "non_vegan": "no", "contains_peanut": "no", **values}
+    PantryStore().save_ingredient_labels({name: label for name in names}, source="human")
+
+
 def test_recipe_details_show_verified_amounts_and_unknown_quantities():
+    save_labels("rice")
     session = new_session()
     session.session_state["page"] = "Recipe Details"
     recipe = {"title": "Rice bowl", "ingredients": ["Rice"], "time": 15, "diet": "Vegan",
@@ -521,6 +528,7 @@ def test_recipe_details_show_verified_amounts_and_unknown_quantities():
 def test_recipe_results_carry_the_not_an_allergy_check_notice():
     from app.recipe_recommendations import parse_model_output
 
+    save_labels("rice")
     session = new_session()
     session.session_state["page"] = "Recommendations"
     parsed = parse_model_output(json.dumps({"recipes": [{
@@ -530,3 +538,32 @@ def test_recipe_results_carry_the_not_an_allergy_check_notice():
     session.run()
     assert not session.exception
     assert any("not allergy checks" in caption.value for caption in session.caption)
+
+
+def recommendations_for(*recipes):
+    from app.recipe_recommendations import parse_model_output
+
+    session = new_session()
+    session.session_state["page"] = "Recommendations"
+    session.session_state["recommendation_candidates"] = parse_model_output(json.dumps({"recipes": [
+        {"title": title, "ingredients": ingredients, "diet": "Vegetarian", "minutes": 10, "protein_g": 5,
+         "instructions": ["Cook."]} for title, ingredients in recipes]})).candidates
+    return session.run()
+
+
+def test_unlabelled_ingredients_hide_their_recipe_and_say_why():
+    save_labels("rice")
+    session = recommendations_for(("Rice bowl", ["Rice"]), ("Mystery bowl", ["Rice", "Zorbleberry"]))
+    assert not session.exception
+    shown = " ".join(item.value for item in session.markdown)
+    assert "Rice bowl" in shown and "Mystery bowl" not in shown
+    assert any("could not be checked" in note.value and "zorbleberry" in note.value for note in session.info)
+
+
+def test_disputed_ingredient_is_shown_with_a_warning():
+    save_labels("pasta")
+    save_labels("hard cheese", non_vegetarian="disputed", non_vegan="yes")
+    session = recommendations_for(("Cheesy pasta", ["Pasta", "Hard cheese"]))
+    assert not session.exception
+    shown = " ".join(item.value for item in session.markdown)
+    assert "Cheesy pasta" in shown and "Hard cheese may not be vegetarian" in shown

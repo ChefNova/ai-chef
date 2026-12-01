@@ -25,8 +25,11 @@ Single source of truth for Pydantic models: `GroceryItem`, `ReceiptExtraction`. 
 ### `recipe_recommendations.py`
 Builds the recipe prompt from the confirmed pantry and selected constraints. Groq generates candidates, with Gemini as fallback. Python parses the response, applies diet, time, and avoid filters, and ranks surviving candidates by the selected priority. Ranking makes zero provider calls.
 
+### `ingredient_labels.py`
+The diet and peanut hard filter. Each ingredient name gets a saved label (`yes`, `no`, or `disputed` for non-vegetarian, non-vegan, and contains-peanut). The first time a name appears, the AI labels it, using the user's own key, and the label is saved in `ingredient_labels`; after that the check is a database lookup. `yes` hides the recipe, `disputed` shows it with a warning, and a name that could not be labelled hides its recipe (fail closed). The regex still scans the steps for animal products that the ingredient list omits. This replaced the regex word list after the Track B evaluation (`docs/FINAL_REPORT.md`).
+
 ### `storage.py` — PantryStore
-The only code that talks to the SQLite database. Encapsulates all SQL: reads, writes, merge rules, transactions, and schema migrations. Both the UI and the API import `PantryStore` and use the same database file, so they always see each other's writes.
+The only code that talks to the database: SQLite locally, or Postgres (Supabase) when `CHEFNOVA_DATABASE_URL` is set. Encapsulates all SQL: reads, writes, merge rules, transactions, and schema migrations (kept in matching SQLite and Postgres versions). Both the UI and the API import `PantryStore` and use the same database, so they always see each other's writes.
 
 ### `api.py` — FastAPI (optional)
 Exposes the pantry and preferences over HTTP for external clients. Maps routes to `PantryStore` calls and store errors to HTTP status codes. Not required to run the Streamlit UI.
@@ -39,13 +42,14 @@ Version-controlled notes on the prompts and response contracts. The recipe runti
 ## Storage layer
 
 ```
-Persistence · SQLite (data/chefnova.db)
+Persistence · SQLite (data/chefnova.db) locally · Postgres (Supabase) when deployed
 │
 ├── users                  — one row per account: password accounts store an email (unique) and a scrypt password_hash; Google accounts use username = google-<sub> and no password
 ├── pantry_items           — one row per ingredient + unit
 ├── user_preferences       — one row per profile: diet, cuisine, time limit,
 │                            ranking priority, high-protein flag
-└── dietary_restrictions   — one row per ingredient to avoid (hard filters)
+├── dietary_restrictions   — one row per ingredient to avoid (hard filters)
+└── ingredient_labels      — shared, not per user: diet labels per ingredient name (llm or human source; a human label is never overwritten)
 ```
 
 Set `CHEFNOVA_DB_PATH` in `.env` to change the database location. The default path is git-ignored because it holds personal data.
@@ -93,11 +97,11 @@ Ranked recipe cards (UI)
 | Primary LLM for recipes | Groq with `openai/gpt-oss-120b` by default |
 | Fallback LLM for recipes | Gemini `gemini-3.5-flash-lite` |
 | Recipe ranking | Local Python `rank_recipes()` |
-| Storage | SQLite via PantryStore |
+| Storage | SQLite locally, Postgres (Supabase) deployed, via PantryStore |
 | REST API (optional) | FastAPI |
 | Language | Python 3.11+ |
 | Testing | pytest |
 
 ## Deployment
 
-The app runs locally or on Streamlit Community Cloud. No external database is required — SQLite runs in-process. For external clients, start the FastAPI server separately alongside the Streamlit app.
+The app runs locally or on Streamlit Community Cloud. Locally no external database is required: SQLite runs in-process. Streamlit Cloud's disk is wiped on restart, so the deployed app sets `CHEFNOVA_DATABASE_URL` to a Supabase Postgres database (see `app/INSTALL.md`, step 5c). For external clients, start the FastAPI server separately alongside the Streamlit app.

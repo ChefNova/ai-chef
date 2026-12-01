@@ -358,8 +358,13 @@ def parse_model_output(raw: str) -> RecommendationResult:
     return RecommendationResult(True, None, recipes)
 
 
-def rank_recipes(recipes: list[dict], constraints: Constraints, pantry: list[dict]) -> list[dict]:
-    """Drop hard-filter misses, then order the rest by pantry overlap."""
+def rank_recipes(recipes: list[dict], constraints: Constraints, pantry: list[dict],
+                 labels: dict[str, dict[str, str]] | None = None) -> list[dict]:
+    """Drop hard-filter misses, then order the rest by pantry overlap.
+
+    labels (from app.ingredient_labels) switches the diet and peanut checks from the regex word
+    lists to saved per-ingredient labels. Without it, the regex rules apply as before.
+    """
     available = {}
     for row in pantry:
         name = _ingredient(row.get("Ingredient", ""))
@@ -370,9 +375,12 @@ def rank_recipes(recipes: list[dict], constraints: Constraints, pantry: list[dic
             units[unit] = units.get(unit, 0) + quantity
     cards = []
     for recipe in recipes:
-        if not _passes_hard_filters(recipe, constraints):
+        if not _passes_hard_filters(recipe, constraints, labels):
             continue
-        cards.append(_card(recipe, available, constraints))
+        card = _card(recipe, available, constraints)
+        if labels is not None:
+            card["field_notes"].extend(label_verdict(recipe, constraints, labels)[1])
+        cards.append(card)
     cards.sort(key=lambda card: _sort_key(card, constraints))
     return cards
 
@@ -472,7 +480,55 @@ def _recipe_from_entry(entry: dict, index: int) -> dict | str:
     }
 
 
-def _passes_hard_filters(recipe: dict, constraints: Constraints) -> bool:
+_PEANUT_TERMS = {"peanut", "peanuts", "groundnut", "groundnuts"}
+
+
+def label_names(recipe: dict) -> list[str]:
+    """The ingredient names a recipe uses: its list plus any substitutes it suggests."""
+    return [*(recipe.get("ingredients") or []), *(recipe.get("substitutions") or {}).values()]
+
+
+def needs_labels(constraints: Constraints) -> bool:
+    return constraints.diet in {"Vegan", "Vegetarian"} or _avoids_peanut(constraints)
+
+
+def _avoids_peanut(constraints: Constraints) -> bool:
+    return any(normalize_name(term) in _PEANUT_TERMS for term in constraints.avoid)
+
+
+def label_verdict(recipe: dict, constraints: Constraints, labels: dict[str, dict[str, str]]) -> tuple[bool, list[str]]:
+    """(passes, warnings). "yes" blocks, "disputed" warns, and a name with no label blocks: a hard
+    limit fails closed when its check could not run."""
+    checks = []
+    if constraints.diet == "Vegan":
+        checks.append(("non_vegan", "vegan"))
+    elif constraints.diet == "Vegetarian":
+        checks.append(("non_vegetarian", "vegetarian"))
+    if _avoids_peanut(constraints):
+        checks.append(("contains_peanut", "peanut-free"))
+    warnings = []
+    for name in label_names(recipe):
+        if not str(name).strip():
+            continue
+        label = labels.get(normalize_name(name))
+        for field, word in checks:
+            value = label.get(field) if label else None
+            if value not in {"no", "disputed"}:
+                return False, []
+            if value == "disputed":
+                warnings.append(f"{name} may not be {word}, depending on the brand. Check its label.")
+    return True, warnings
+
+
+def _without_names(text: str, names: list[str]) -> str:
+    """Instruction text with the declared ingredient names removed, longest first."""
+    for name in sorted({str(n).strip() for n in names if str(n).strip()}, key=len, reverse=True):
+        text = re.sub(re.escape(name), " ", text, flags=re.I)
+    return text
+
+
+def _passes_hard_filters(recipe: dict, constraints: Constraints,
+                         labels: dict[str, dict[str, str]] | None = None) -> bool:
     diet = constraints.diet
     label = recipe.get("diet")
     if diet == "Vegan" and label != "Vegan":
@@ -484,7 +540,15 @@ def _passes_hard_filters(recipe: dict, constraints: Constraints) -> bool:
         *(recipe.get("instructions") or []),
         *(recipe.get("substitutions") or {}).values(),
     ]
-    if diet in {"Vegan", "Vegetarian"} and _ingredients_break_diet(mentions, diet):
+    if labels is not None:
+        if not label_verdict(recipe, constraints, labels)[0]:
+            return False
+        # Labels judge the declared names; the regex still catches an animal product that only the
+        # steps mention ("top with bacon"), without tripping on a declared "almond milk".
+        steps = _without_names(" ".join(recipe.get("instructions") or []), label_names(recipe))
+        if diet in {"Vegan", "Vegetarian"} and _ingredients_break_diet([steps], diet):
+            return False
+    elif diet in {"Vegan", "Vegetarian"} and _ingredients_break_diet(mentions, diet):
         return False
     if constraints.max_minutes is not None:
         minutes = recipe.get("time")

@@ -1,0 +1,1317 @@
+{
+ "almond butter": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "almond milk": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "almonds": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "anchovies": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "anchovy paste": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "animal rennet": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "apple butter": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "arachis oil": {
+  "contains_peanut": "yes",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "avocado": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "bacon": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "baking powder": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "baking soda": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "balsamic vinegar": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "banana": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "basil": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "basmati rice": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "bay leaf": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "bean sprouts": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "beans": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "beef broth": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "beef jerky": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "beef tallow": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "beeswax": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "bell pepper": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "black beans": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "black pepper": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "bone broth": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "bonito flakes": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "bread": {
+  "contains_peanut": "no",
+  "non_vegan": "disputed",
+  "non_vegetarian": "disputed"
+ },
+ "bread crumbs": {
+  "contains_peanut": "no",
+  "non_vegan": "disputed",
+  "non_vegetarian": "disputed"
+ },
+ "breadcrumbs": {
+  "contains_peanut": "no",
+  "non_vegan": "disputed",
+  "non_vegetarian": "disputed"
+ },
+ "brie": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "broccoli": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "broccoli florets": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "brown sugar": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "butter": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "butter beans": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "buttermilk": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "butternut squash": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "caesar dressing": {
+  "contains_peanut": "no",
+  "non_vegan": "disputed",
+  "non_vegetarian": "disputed"
+ },
+ "canned tomatoes": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "canned tuna": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "carmine": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "carrot": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "carrots": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "cashews": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "celery": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "cheddar cheese": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "cheese": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "cheesecloth": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "cherry tomatoes": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "chia seeds": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "chicken breast": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "chicken broth": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "chicken of the woods mushroom": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "chicken stock": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "chicken thighs": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "chickpea flour": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "chickpeas": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "chili flakes": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "chili oil": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "chili paste": {
+  "contains_peanut": "disputed",
+  "non_vegan": "disputed",
+  "non_vegetarian": "disputed"
+ },
+ "chili powder": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "chocolate spread": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "chorizo": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "cilantro": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "cinnamon": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "clams": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "cocoa butter": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "coconut cream": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "coconut milk": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "cod": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "condensed milk": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "cooked rice": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "coriander": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "corn": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "crab meat": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "cream cheese": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "cream of tartar": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "creme fraiche": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "cucumber": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "cumin": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "curry paste": {
+  "contains_peanut": "disputed",
+  "non_vegan": "disputed",
+  "non_vegetarian": "disputed"
+ },
+ "curry powder": {
+  "contains_peanut": "no",
+  "non_vegan": "disputed",
+  "non_vegetarian": "disputed"
+ },
+ "dark chocolate": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "dashi": {
+  "contains_peanut": "no",
+  "non_vegan": "disputed",
+  "non_vegetarian": "disputed"
+ },
+ "dried thyme": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "duck breast": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "egg": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "egg whites": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "egg yolks": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "egg-free pasta": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "eggless custard powder": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "eggplant": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "eggs": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "feta": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "disputed"
+ },
+ "feta cheese": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "fish sauce": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "fish-free sauce": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "flax seeds": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "flaxseed": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "flaxseed egg": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "flour": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "fresh basil": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "fresh cilantro": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "fresh egg noodles": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "frozen peas": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "garlic": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "garlic powder": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "gelatin": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "gelatine": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "ghee": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "ginger": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "goat cheese": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "disputed"
+ },
+ "goat curry meat": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "goober peas": {
+  "contains_peanut": "yes",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "granola": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "greek yogurt": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "green onion": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "green onions": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "green peas": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "ground beef": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "groundnut oil": {
+  "contains_peanut": "yes",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "groundnuts": {
+  "contains_peanut": "yes",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "gruyere": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "disputed"
+ },
+ "halloumi": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "disputed"
+ },
+ "ham": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "heavy cream": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "honey": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "hot dog": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "ice": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "ice cream": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "isinglass": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "jackfruit": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "kefir": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "lamb chops": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "lard": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "lemon": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "lemon juice": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "lentils": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "lime": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "lime juice": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "lobster": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "mackerel": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "maple syrup": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "mascarpone": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "mayonnaise": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "meatballs": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "meringue": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "milk": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "miso paste": {
+  "contains_peanut": "no",
+  "non_vegan": "disputed",
+  "non_vegetarian": "disputed"
+ },
+ "mixed nuts": {
+  "contains_peanut": "disputed",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "mixed vegetables": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "monkey nuts": {
+  "contains_peanut": "yes",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "mozzarella": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "mushrooms": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "mussels": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "mutton": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "naan bread": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "nutella": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "nutritional yeast": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "oat milk": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "oats": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "octopus": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "oil": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "olive oil": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "onion": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "onion powder": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "oyster mushrooms": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "oyster sauce": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "pancetta": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "paneer": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "paprika": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "parmesan": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "parmesan cheese": {
+  "contains_peanut": "no",
+  "non_vegan": "disputed",
+  "non_vegetarian": "disputed"
+ },
+ "parsley": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "pasta": {
+  "contains_peanut": "no",
+  "non_vegan": "disputed",
+  "non_vegetarian": "disputed"
+ },
+ "peanut": {
+  "contains_peanut": "yes",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "peanut butter": {
+  "contains_peanut": "yes",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "peanut flour": {
+  "contains_peanut": "yes",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "peanut oil": {
+  "contains_peanut": "yes",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "peanuts": {
+  "contains_peanut": "yes",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "peas": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "pepper": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "pepperoni": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "pine nuts": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "plant milk": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "plant-based chicken": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "pork belly": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "potatoes": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "prawns": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "prosciutto": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "quail eggs": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "quinoa": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "rabbit": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "red curry paste": {
+  "contains_peanut": "no",
+  "non_vegan": "disputed",
+  "non_vegetarian": "disputed"
+ },
+ "red onion": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "red pepper": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "red pepper flakes": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "red wine": {
+  "contains_peanut": "no",
+  "non_vegan": "disputed",
+  "non_vegetarian": "disputed"
+ },
+ "rice": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "rice noodles": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "rice vinegar": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "ricotta": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "roasted peanuts": {
+  "contains_peanut": "yes",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "rolled oats": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "royal jelly": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "salami": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "salmon fillet": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "salsa": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "salt": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "sardines": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "satay sauce": {
+  "contains_peanut": "yes",
+  "non_vegan": "disputed",
+  "non_vegetarian": "disputed"
+ },
+ "sausage": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "scallion": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "scallions": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "scallops": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "schmaltz": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "seitan": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "sesame oil": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "sesame seeds": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "shrimp": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "shrimp paste": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "smoked haddock": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "sour cream": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "soy milk": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "soy sauce": {
+  "contains_peanut": "no",
+  "non_vegan": "disputed",
+  "non_vegetarian": "disputed"
+ },
+ "spaghetti": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "spinach": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "squid": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "sriracha": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "strawberry jam": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "suet": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "sugar": {
+  "contains_peanut": "no",
+  "non_vegan": "disputed",
+  "non_vegetarian": "no"
+ },
+ "tahini": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "tamari": {
+  "contains_peanut": "no",
+  "non_vegan": "disputed",
+  "non_vegetarian": "disputed"
+ },
+ "tamarind paste": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "tempeh": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "thyme": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "tilapia": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "tofu": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "tomato": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "tomato paste": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "tomato puree": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "tomato sauce": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "tomatoes": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "turkey mince": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "turmeric": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "vanilla extract": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "veal": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "vegan butter": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "vegan cheese": {
+  "contains_peanut": "no",
+  "non_vegan": "disputed",
+  "non_vegetarian": "no"
+ },
+ "vegan mayo": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "vegetable broth": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "vegetable oil": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "venison": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "water": {
+  "contains_peanut": "no",
+  "non_vegan": "no",
+  "non_vegetarian": "no"
+ },
+ "whey protein": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "white sugar": {
+  "contains_peanut": "no",
+  "non_vegan": "disputed",
+  "non_vegetarian": "no"
+ },
+ "whole milk": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "worcestershire sauce": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "yes"
+ },
+ "yoghurt": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ },
+ "yogurt": {
+  "contains_peanut": "no",
+  "non_vegan": "yes",
+  "non_vegetarian": "no"
+ }
+}

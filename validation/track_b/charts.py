@@ -155,6 +155,39 @@ def fig_generation(runs):
     save(fig, "trackb_exp3_latency_cost.png")
 
 
+def fig_saved_labels(rules, exp4):
+    """Old regex vs the saved-label filter: recall on the benchmark, and the Experiment 3 replay."""
+    labels = exp4["A"]["runs"][0]["block"]
+    constraints = list(CONSTRAINT_LABELS)
+    fig, (left, right) = plt.subplots(1, 2, figsize=(10, 3.6), gridspec_kw={"width_ratios": [3, 2], "wspace": 0.6})
+    for i, (label, metrics) in enumerate([("Regex word list (before)", rules["metrics"]), ("Saved AI labels (now)", labels)]):
+        xs = [j + (i - 0.5) * 0.4 for j in range(len(constraints))]
+        label_bars(left, left.bar(xs, [metrics[c]["recall"] for c in constraints], 0.37, color=SERIES[i], label=label))
+    left.set_xticks(range(len(constraints)), [CONSTRAINT_LABELS[c] for c in constraints])
+    left.set_ylim(0, 1.15)
+    left.grid(axis="x", visible=False)
+    left.set_title("Recall on 166 labelled ingredients", fontsize=10, loc="left", color=INK)
+    fig.legend(*left.get_legend_handles_labels(), frameon=False, fontsize=8, loc="lower center", ncol=2,
+               bbox_to_anchor=(0.5, -0.07))
+    b = exp4["B"]
+    rows = [("Safe recipes hidden", b["regex_wrongly_hidden"], b["labels_wrongly_hidden"]),
+            ("Unsafe recipes passed", b["regex_unsafe_passed"], b["labels_unsafe_passed"]),
+            ("Parmesan passed\nwith no warning", b["regex_disputed_silent"],
+             b["regex_disputed_silent"] - b["labels_disputed_warned"])]
+    ys = range(len(rows))
+    for i, column in enumerate((1, 2)):
+        bars = right.barh([y + (i - 0.5) * 0.38 for y in ys], [r[column] for r in rows], 0.36, color=SERIES[i])
+        for bar in bars:
+            right.annotate(f"{bar.get_width():.0f}", (bar.get_width(), bar.get_y() + bar.get_height() / 2),
+                           xytext=(3, 0), textcoords="offset points", va="center", fontsize=8, color=INK_2)
+    right.set_yticks(list(ys), [r[0] for r in rows], fontsize=8)
+    right.invert_yaxis()
+    right.grid(axis="y", visible=False)
+    right.set_title(f"Replay: {b['recipes']} Experiment 3 recipes", fontsize=10, loc="left", color=INK)
+    fig.suptitle("The diet filter before and after: regex word list vs saved AI labels", x=0.01, ha="left", fontsize=11)
+    save(fig, "trackb_exp4_saved_labels.png")
+
+
 def main():
     rules = load("exp1_rules.json")
     if rules is None:
@@ -167,6 +200,9 @@ def main():
     measured = lambda data: [r for r in (data or {}).get("runs", []) if r.get("status") == "measured"]  # noqa: E731
     groq = measured(paced) or [r for r in measured(load_run) if r.get("provider") == "groq"]
     fig_generation(groq + [r for r in measured(load_run) if r.get("provider") == "gemini"])
+    exp4 = load("exp4_saved_labels.json")
+    if exp4 and "A" in exp4:
+        fig_saved_labels(rules, exp4)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 # Track B evaluation: does ChefNova keep users' hard constraints?
 
-Status, November 21, 2026: all three experiments are complete. The full write-up is in [`docs/FINAL_REPORT.md`](../../FINAL_REPORT.md), Sections 4–5; this file is the protocol and dataset reference. Result files are in `results/`, figures in `docs/figures/`, and the manual review of generated recipes is in [`exp3_manual_review.md`](exp3_manual_review.md).
+Status, December 1, 2026: all four experiments are complete. Experiment 4 re-measures after replacing the regex filter. The full write-up is in [`docs/FINAL_REPORT.md`](../../FINAL_REPORT.md), Sections 4–5; this file is the protocol and dataset reference. Result files are in `results/`, figures in `docs/figures/`, and the manual review of generated recipes is in [`exp3_manual_review.md`](exp3_manual_review.md).
 
 ## Research questions
 
@@ -101,6 +101,28 @@ Disputed items the rules **allowed**: parmesan, gruyere and carmine (vegetarian)
 | Gemini Flash-Lite, full prompt (load) | 50% (34–66) | 19 / 18 | 0 | 0 | 1.0 s | $0.46 |
 
 No configuration produced a diet or avoid violation in 222 returned recipes (95% upper bound 1.7%). Parmesan reached vegetarians in 13 shown recipes, which is a disputed item. See the report for the full discussion.
+
+## Experiment 4: acting on the findings (saved AI labels)
+
+After Experiments 1–3, the regex diet check was replaced (`app/ingredient_labels.py`): GPT-OSS 120B labels each new ingredient name once as `yes`, `no`, or `disputed` for each constraint, the label is saved in the `ingredient_labels` table, and code enforces it (`yes` hides, `disputed` warns, no label hides). The gold labels were never loaded into that table. Results: `results/exp4_saved_labels.json`; every label the model produced: `results/exp4_labels.json`; figure: `docs/figures/trackb_exp4_saved_labels.png`.
+
+| Measure | Regex (before) | Saved labels (now) |
+|---|---:|---:|
+| Recall, vegetarian / vegan / peanut | 0.475 / 0.546 / 0.636 | 0.949 / 0.979 / 1.000 |
+| Precision, vegetarian / vegan / peanut | 0.875 / 0.747 / 1.000 | 1.000 / 1.000 / 1.000 |
+| Replay of Experiment 3's 222 recipes: unsafe shown | 0 | 0 |
+| Replay: Parmesan shown with no warning | 14 | 0 |
+| Replay: safe recipes hidden | 14 | 22 |
+| End to end, production, 36 requests: coverage | 83% (68–92) | 89% (75–96) |
+
+- **Misses:** "animal rennet" labeled vegetarian; "caesar dressing" passed; dashi labeled disputed (shown with a warning).
+- **New failure:** plain "cheese" was labeled non-vegetarian, which hid 20 safe vegetarian cheese recipes (and "feta cheese" 2 more). The production scenario "vegetarian quick meal" got 0/3 coverage end to end for this reason.
+- **Run-to-run agreement:** 157 of 166 names got identical labels on a second run; run 2 called sour cream, ricotta, quail eggs and royal jelly non-vegetarian.
+- **Warnings:** 33 of 77 shown recipes carried at least one, mostly soy sauce or tamari for vegans.
+- **Manual review of the end-to-end run:** the 62 names outside the gold list were checked by hand. Curry pastes and chili paste (often made with shrimp paste) were shown with warnings; nothing else was a diet or avoid concern.
+- **Caveats:** the replay judges ingredient lists only (steps were not saved in Experiment 3). The cache was seeded with run 1's labels.
+
+Run: `python -m validation.track_b.saved_labels --generation` (about 30 minutes with Groq free-tier pacing).
 
 ## Run it
 

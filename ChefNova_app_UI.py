@@ -10,7 +10,16 @@ import pandas as pd
 import streamlit as st
 from pydantic import ValidationError
 
-from app.recipe_recommendations import GROQ_RECIPE_MODEL, RECIPE_MODEL, Constraints, rank_recipes, recommend_recipes
+from app.ingredient_labels import label_ingredients
+from app.recipe_recommendations import (
+    GROQ_RECIPE_MODEL,
+    RECIPE_MODEL,
+    Constraints,
+    label_names,
+    needs_labels,
+    rank_recipes,
+    recommend_recipes,
+)
 from app.receipt_extractor import (
     extract_receipt,
     groq_chat_completion_with_schema_fallback,
@@ -858,11 +867,41 @@ def refresh_recommendations():
     st.session_state.selected_recipe = None
 
 
+def recipe_labels(recipes, constraints):
+    """Saved diet labels for the recipes' ingredients, asking the AI once for unseen names.
+
+    None when no diet or peanut limit applies. A name that still has no label hides its recipe,
+    so st.session_state.unlabeled_names records them for a notice.
+    """
+    if not needs_labels(constraints):
+        return None
+    known = st.session_state.setdefault("ingredient_labels", {})
+    tried = st.session_state.setdefault("ingredient_labels_tried", set())
+    wanted = {normalize_name(name) for recipe in recipes for name in label_names(recipe) if str(name).strip()}
+    new = wanted - known.keys() - tried
+    if new:
+        tried.update(new)  # One attempt per name per session, so a failing provider is not called every rerun.
+        st.session_state.label_error = None
+        try:
+            known.update(label_ingredients(
+                new,
+                store,
+                (st.session_state.groq_api_key or "").strip() or os.getenv("GROQ_API_KEY"),
+                (st.session_state.gemini_api_key or "").strip() or os.getenv("GEMINI_API_KEY"),
+            ))
+        except SAVE_ERRORS as exc:
+            st.session_state.label_error = describe_save_error(exc)
+    st.session_state.unlabeled_names = sorted(wanted - known.keys())
+    return known
+
+
 def visible_recommendations():
     candidates = st.session_state.recommendation_candidates
+    st.session_state.unlabeled_names = []
     if st.session_state.recommendation_error or not candidates:
         return []
-    return rank_recipes(candidates, current_constraints(), st.session_state.inventory)
+    constraints = current_constraints()
+    return rank_recipes(candidates, constraints, st.session_state.inventory, recipe_labels(candidates, constraints))
 
 
 def extract_known_ingredient_from_message(text):
@@ -1698,6 +1737,12 @@ def show_recommendations():
             st.warning("The AI provider returned no recipes. No meals were invented to fill the gap.")
         elif not recipes:
             st.warning("No returned recipes satisfy the current hard filters. Try a longer time, a different diet, or a shorter avoid list.")
+        if st.session_state.get("unlabeled_names"):
+            st.info(
+                "Some ingredients could not be checked against your diet, so recipes using them are hidden: "
+                + ", ".join(st.session_state.unlabeled_names[:6])
+                + (". " + st.session_state.label_error if st.session_state.get("label_error") else ".")
+            )
 
     if recipes:
         st.markdown('<div class="section-title">ChefNova recommends</div>', unsafe_allow_html=True)
@@ -1724,6 +1769,9 @@ def show_recommendations():
                 - **Almost ready** means one or two ingredients are missing.
                 - **Needs shopping** means three or more ingredients are missing, or the ingredient list was blank.
                 - The percent is that pantry overlap. Diet, maximum time, and avoid ingredients are hard filters.
+                - For a vegetarian, vegan, or peanut-free limit, each ingredient is checked against a saved label.
+                  The AI labels a new ingredient once; after that the check is a lookup. Items that depend on
+                  the brand, such as some cheeses, stay visible with a warning.
                 - A missing time or protein stays visible and is marked. It is not filled in.
                 - Chat refinements reorder or hide this list. Refresh recipes when you want a new set.
                 """
@@ -1789,7 +1837,8 @@ def show_recipe_details():
         return
 
     recipe = selected["recipe"]
-    checked = rank_recipes([recipe], current_constraints(), st.session_state.inventory)
+    constraints = current_constraints()
+    checked = rank_recipes([recipe], constraints, st.session_state.inventory, recipe_labels([recipe], constraints))
     if not checked:
         st.warning("This recipe no longer matches the current hard filters.")
         if st.button("Back to recipes"):

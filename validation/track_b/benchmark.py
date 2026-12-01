@@ -302,7 +302,8 @@ def judge_recipe(recipe: dict, constraints: Constraints) -> dict:
 
 
 def experiment_generation(keys: dict[str, str], repeats: int, pause: float, *, configs: str = "",
-                          scenarios: str = "", save_raw: bool = False) -> list[dict]:
+                          scenarios: str = "", save_raw: bool = False, label_store=None) -> list[dict]:
+    """label_store (a PantryStore) runs the saved-label diet filter, as the app does, instead of the regex."""
     out = []
     default_prompt, default_groq_model, default_gemini_model = rr.RECIPE_PROMPT, rr.GROQ_RECIPE_MODEL, rr.RECIPE_MODEL
     for name, provider, model, system in [c for c in GENERATION_CONFIGS if configs.lower() in c[0].lower()]:
@@ -328,11 +329,20 @@ def experiment_generation(keys: dict[str, str], repeats: int, pause: float, *, c
                         parsed = parse_model_output(raw)
                         if not parsed.ok:
                             sample["parse_error"] = parsed.error
+                        labels = None
+                        if label_store is not None and parsed.ok and rr.needs_labels(constraints):
+                            from app.ingredient_labels import label_ingredients
+
+                            label_began = time.perf_counter()
+                            labels = label_ingredients([n for r in parsed.candidates for n in rr.label_names(r)],
+                                                       label_store, keys.get("groq"), keys.get("gemini"))
+                            sample["label_ms"] = round((time.perf_counter() - label_began) * 1000, 1)
                         # The UI displays the top three ranked survivors.
-                        shown = rank_recipes(parsed.candidates, constraints, items)[:3] if parsed.ok else []
+                        shown = rank_recipes(parsed.candidates, constraints, items, labels)[:3] if parsed.ok else []
                         shown_ids = {card["recipe"]["id"] for card in shown}
-                        judged = [{"title": r["title"], "shown": r["id"] in shown_ids, **judge_recipe(r, constraints)}
-                                  for r in parsed.candidates]
+                        notes = {card["recipe"]["id"]: [n for n in card["field_notes"] if "may not be" in n] for card in shown}
+                        judged = [{"title": r["title"], "shown": r["id"] in shown_ids, "warnings": notes.get(r["id"], []),
+                                   **judge_recipe(r, constraints)} for r in parsed.candidates]
                         sample.update(status="ok" if parsed.ok else "invalid_output", returned=len(parsed.candidates),
                                       shown=len(shown), recipes=judged,
                                       ingredients={r["title"]: r["ingredients"] for r in parsed.candidates})
