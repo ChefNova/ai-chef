@@ -122,6 +122,24 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         # SQLite cannot add a UNIQUE column, so the index enforces it. NULLs (Google accounts) may repeat.
         "CREATE UNIQUE INDEX users_email ON users (email)",
     ),
+    # Cached AI ingredient-check labels (app/ingredient_check.py). Facts about an ingredient
+    # name, shared by every user, so the table has no user_id. A new prompt version re-checks.
+    (
+        f"""
+        CREATE TABLE ingredient_labels (
+            normalized_name TEXT NOT NULL CHECK (length(normalized_name) BETWEEN 1 AND 80),
+            prompt_version TEXT NOT NULL,
+            non_vegetarian INTEGER NOT NULL CHECK (non_vegetarian IN (0, 1)),
+            non_vegan INTEGER NOT NULL CHECK (non_vegan IN (0, 1)),
+            contains_peanut INTEGER NOT NULL CHECK (contains_peanut IN (0, 1)),
+            uncertain TEXT NOT NULL DEFAULT '',
+            note TEXT NOT NULL DEFAULT '',
+            model TEXT NOT NULL,
+            checked_at TEXT NOT NULL DEFAULT ({_NOW}),
+            PRIMARY KEY (normalized_name, prompt_version)
+        ) STRICT
+        """,
+    ),
 )
 
 # Profiles made by Google sign-in. A password account may not take a name in this space.
@@ -418,6 +436,53 @@ class PantryStore:
                 )
                 conn.execute(f"UPDATE user_preferences SET updated_at = {_NOW} WHERE user_id = ?", (user_id,))
             return self._read_preferences(conn, user_id)
+
+    # ---------- Ingredient-check cache ----------
+    _LABEL_FLAGS = ("non_vegetarian", "non_vegan", "contains_peanut")
+
+    def get_ingredient_labels(self, names: Iterable[str], prompt_version: str) -> dict[str, dict]:
+        """Cached labels keyed by normalized name. Names that were never checked are absent."""
+        names = list(dict.fromkeys(names))
+        found: dict[str, dict] = {}
+        with self._transaction() as conn:
+            # Chunked to stay under SQLite's bound-parameter limit.
+            for start in range(0, len(names), 500):
+                chunk = names[start:start + 500]
+                rows = conn.execute(
+                    f"""
+                    SELECT * FROM ingredient_labels
+                    WHERE prompt_version = ? AND normalized_name IN ({", ".join("?" * len(chunk))})
+                    """,
+                    (prompt_version, *chunk),
+                ).fetchall()
+                for row in rows:
+                    found[row["normalized_name"]] = {
+                        **{flag: bool(row[flag]) for flag in self._LABEL_FLAGS},
+                        "uncertain": [part for part in row["uncertain"].split(",") if part],
+                        "note": row["note"],
+                        "model": row["model"],
+                    }
+        return found
+
+    def save_ingredient_labels(self, labels: dict[str, dict], prompt_version: str) -> None:
+        with self._transaction(write=True) as conn:
+            conn.executemany(
+                f"""
+                INSERT INTO ingredient_labels
+                    (normalized_name, prompt_version, non_vegetarian, non_vegan, contains_peanut,
+                     uncertain, note, model)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (normalized_name, prompt_version) DO UPDATE SET
+                    non_vegetarian = excluded.non_vegetarian, non_vegan = excluded.non_vegan,
+                    contains_peanut = excluded.contains_peanut, uncertain = excluded.uncertain,
+                    note = excluded.note, model = excluded.model, checked_at = {_NOW}
+                """,
+                [
+                    (name, prompt_version, *(int(bool(label[flag])) for flag in self._LABEL_FLAGS),
+                     ",".join(label.get("uncertain") or ()), label.get("note") or "", label.get("model") or "")
+                    for name, label in labels.items()
+                ],
+            )
 
     # ---------- Helpers that run inside an open transaction ----------
     def _create_profile(

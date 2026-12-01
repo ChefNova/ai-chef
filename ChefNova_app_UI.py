@@ -10,6 +10,7 @@ import pandas as pd
 import streamlit as st
 from pydantic import ValidationError
 
+from app.ingredient_check import check_recipes
 from app.recipe_recommendations import GROQ_RECIPE_MODEL, RECIPE_MODEL, Constraints, rank_recipes, recommend_recipes
 from app.receipt_extractor import (
     extract_receipt,
@@ -854,19 +855,29 @@ def refresh_recommendations():
     if st.session_state.get("recipe_request_active"):
         return
     st.session_state.recipe_request_active = True
+    gemini_key = (st.session_state.gemini_api_key or "").strip() or None
+    groq_key = (st.session_state.groq_api_key or "").strip() or None
+    notices = []
     try:
         result = recommend_recipes(
             st.session_state.inventory,
             current_constraints(),
-            api_key=(st.session_state.gemini_api_key or "").strip() or None,
-            groq_api_key=(st.session_state.groq_api_key or "").strip() or None,
+            api_key=gemini_key,
+            groq_api_key=groq_key,
             provider_cooldowns=st.session_state.setdefault("recipe_provider_cooldowns", {}),
         )
+        if result.ok and result.candidates and (groq_key or gemini_key):
+            # Label each ingredient once (cached), so the diet filter decides from labels, not word lists.
+            with st.spinner("Checking ingredients against your diet..."):
+                report = check_recipes(result.candidates, store=PantryStore(),
+                                       groq_key=groq_key, gemini_key=gemini_key)
+            if report.notice:
+                notices.append(report.notice)
     finally:
         st.session_state.recipe_request_active = False
     st.session_state.recommendation_candidates = result.candidates
     st.session_state.recommendation_error = result.error
-    st.session_state.recommendation_notice = result.notice
+    st.session_state.recommendation_notice = " ".join(filter(None, [result.notice, *notices])) or None
     st.session_state.selected_recipe = None
 
 
@@ -1794,6 +1805,8 @@ def show_recommendations():
                 - **Almost ready** means one or two ingredients are missing.
                 - **Needs shopping** means three or more ingredients are missing, or the ingredient list was blank.
                 - The percent is that pantry overlap. Diet, maximum time, and avoid ingredients are hard filters.
+                - An AI ingredient check labels each ingredient once for vegetarian, vegan, and peanut, and the label is saved for next time.
+                  The diet filter uses those labels. Ingredients whose answer depends on the brand, such as Parmesan, get a "Check before cooking" note.
                 - A missing time or protein stays visible and is marked. It is not filled in.
                 - Chat refinements reorder or hide this list. Refresh recipes when you want a new set.
                 """

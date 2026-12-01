@@ -99,6 +99,10 @@ _DIET_ALIASES = {
     "no restriction": "Omnivore",
 }
 _MARKABLE = ("title", "minutes", "protein_g", "diet", "ingredients", "instructions")
+# Label fields (app/ingredient_check.py) that each diet forbids.
+_DIET_FIELDS = {"Vegetarian": ("non_vegetarian",), "Vegan": ("non_vegetarian", "non_vegan")}
+# Avoid terms that mean peanut, so the ingredient check's contains_peanut label applies.
+_PEANUT_TERM_RE = re.compile(r"\b(peanuts?|groundnuts?|arachis)\b", re.I)
 
 
 @dataclass
@@ -133,6 +137,11 @@ _UNIT_ALIASES = {"cups": "cup", "lbs": "lb", "pounds": "lb", "pound": "lb",
 def _ingredient(name: str) -> str:
     name = normalize_name(name)
     return _INGREDIENT_ALIASES.get(name, name)
+
+
+def ingredient_key(name: str) -> str:
+    """The name an ingredient is matched and cached under."""
+    return _ingredient(name)
 
 
 def _unit(value: str | None) -> str:
@@ -479,13 +488,16 @@ def _passes_hard_filters(recipe: dict, constraints: Constraints) -> bool:
         return False
     if diet == "Vegetarian" and label not in {"Vegetarian", "Vegan"}:
         return False
-    mentions = [
-        *(recipe.get("ingredients") or []),
-        *(recipe.get("instructions") or []),
-        *(recipe.get("substitutions") or {}).values(),
-    ]
-    if diet in {"Vegan", "Vegetarian"} and _ingredients_break_diet(mentions, diet):
-        return False
+    names = [*(recipe.get("ingredients") or []), *(recipe.get("substitutions") or {}).values()]
+    instructions = list(recipe.get("instructions") or [])
+    mentions = [*names, *instructions]
+    checked = bool(recipe.get("ingredient_check"))
+    if diet in _DIET_FIELDS:
+        if checked:
+            if _checked_diet_violation(recipe, names, instructions, diet):
+                return False
+        elif _ingredients_break_diet(mentions, diet):
+            return False
     if constraints.max_minutes is not None:
         minutes = recipe.get("time")
         if minutes is None or minutes > constraints.max_minutes:
@@ -493,7 +505,67 @@ def _passes_hard_filters(recipe: dict, constraints: Constraints) -> bool:
     avoid = [normalize_name(term) for term in constraints.avoid if str(term).strip()]
     if avoid and any(_hits_avoid(ingredient, avoid) for ingredient in mentions):
         return False
+    # The word match above stays on. The label adds peanut synonyms (arachis oil, satay sauce) it misses.
+    if checked and any(_PEANUT_TERM_RE.search(term) for term in avoid):
+        if any((_label(recipe, name) or {}).get("contains_peanut") for name in names):
+            return False
     return True
+
+
+def _label(recipe: dict, name: str) -> dict | None:
+    labels = recipe.get("ingredient_labels")
+    label = labels.get(_ingredient(name)) if isinstance(labels, dict) else None
+    return label if isinstance(label, dict) else None
+
+
+def _checked_diet_violation(recipe: dict, names: list[str], instructions: list[str], diet: str) -> bool:
+    """Decide from the ingredient check's labels, falling back to the word rules where a label is missing."""
+    fields = _DIET_FIELDS[diet]
+    cleared = []
+    for name in names:
+        label = _label(recipe, name)
+        if label is None:
+            if _ingredients_break_diet([name], diet):
+                return True
+        elif any(label.get(field_name) for field_name in fields):
+            return True
+        else:
+            cleared.append(name)
+    # Steps still get the word rules, minus the names of cleared ingredients, so "coconut milk"
+    # in a step no longer trips "milk", but an unlisted "splash of milk" still does.
+    text = " ".join(instructions)
+    for name in sorted(cleared, key=len, reverse=True):
+        text = re.sub(r"(?<!\w)" + re.escape(name) + r"(?!\w)", " ", text, flags=re.I)
+    return _ingredients_break_diet([text], diet)
+
+
+def _check_notes(recipe: dict, constraints: Constraints) -> list[str]:
+    """Warnings for disputed or unverified ingredients, only for the constraints in force."""
+    if not recipe.get("ingredient_check"):
+        return []
+    fields = set(_DIET_FIELDS.get(constraints.diet, ()))
+    if any(_PEANUT_TERM_RE.search(normalize_name(term)) for term in constraints.avoid):
+        fields.add("contains_peanut")
+    if not fields:
+        return []
+    disputed, unverified, seen = [], [], set()
+    for name in [*(recipe.get("ingredients") or []), *(recipe.get("substitutions") or {}).values()]:
+        key = _ingredient(name)
+        if key in seen:
+            continue
+        seen.add(key)
+        label = _label(recipe, name)
+        if label is None:
+            unverified.append(name)
+        elif fields & set(label.get("uncertain") or ()):
+            note = label.get("note") or ""
+            disputed.append(f"{name} ({note.rstrip('.')})" if note else name)
+    notes = []
+    if disputed:
+        notes.append("Check before cooking: " + "; ".join(disputed) + ".")
+    if unverified:
+        notes.append("Not verified by the AI ingredient check: " + ", ".join(unverified) + ".")
+    return notes
 
 
 def _ingredients_break_diet(ingredients: list[str], diet: str) -> bool:
@@ -563,6 +635,7 @@ def _card(recipe: dict, available: dict[str, dict[str, float]], constraints: Con
     field_notes = [_field_note(name) for name in recipe.get("missing_fields") or []]
     if undeclared:
         field_notes.append("Steps mention unlisted pantry items: " + ", ".join(undeclared))
+    field_notes.extend(_check_notes(recipe, constraints))
     return {
         "recipe": recipe,
         "score": score,
