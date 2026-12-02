@@ -198,7 +198,7 @@ def test_one_profile_cannot_reach_another_profiles_item(client, profile):
 
 def test_internal_columns_are_not_exposed(client, profile):
     item = client.post(PANTRY, json=RICE).json()
-    assert set(item) == {"id", "name", "quantity", "unit", "created_at", "updated_at"}
+    assert set(item) == {"id", "name", "quantity", "unit", "expires_on", "created_at", "updated_at"}
 
 
 # ---------- Preferences ----------

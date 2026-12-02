@@ -14,6 +14,8 @@ from pathlib import Path
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field
 
+from app.units import clean_unit, total_in
+
 load_dotenv(Path(__file__).resolve().parent / ".env")
 
 # Fast Flash-Lite model. Receipt extraction keeps its own GEMINI_MODEL.
@@ -29,12 +31,15 @@ Rules:
 - Return only JSON that matches the schema. No markdown and no prose.
 - Use the confirmed pantry as the food the cook already has. Do not claim they have anything else.
 - A recipe may include extra ingredients. Those are shopping items, not pantry items.
-- Diet, maximum minutes, and avoid-ingredients are hard limits. Do not return a recipe that breaks them.
+- Diet, dietary needs, maximum minutes, and avoid-ingredients are hard limits. Do not return a recipe that breaks them.
+- Dietary needs: Halal (no pork or alcohol), Kosher (no pork or shellfish, never meat with dairy), Gluten-free, Dairy-free, Low-sodium.
 - Diet must be exactly Vegetarian, Vegan, or Omnivore. Vegetarian recipes contain no meat, poultry, or seafood. Vegan recipes also contain no eggs, dairy, or honey.
 - Ingredients are grocery names only, such as "chickpeas" or "spinach". Do not put amounts, prices, or choices inside one ingredient name.
 - Put each required quantity and unit in ingredient_amounts, keyed by the corresponding ingredient name. Omit an amount if unknown. List all ingredients used in the instructions.
 - Do not repeat an ingredient. Every substitution must name one of that recipe's ingredients.
-- If you do not know minutes, protein_g, cuisine, or an emoji, use null and list the unknown field in missing_fields. Do not guess a number.
+- Give servings: how many people the listed amounts feed.
+- Prefer recipes that use the pantry items in use_soon, and avoid the styles in feedback_notes.
+- If you do not know minutes, servings, protein_g, cuisine, or an emoji, use null and list the unknown field in missing_fields. Do not guess a number.
 - If you know the field, do not list it in missing_fields.
 - Return at most 4 recipes. If none can follow the hard limits, return an empty recipes array.
 """
@@ -56,6 +61,7 @@ class IngredientAmount(BaseModel):
 class RecipeSuggestion(BaseModel):
     title: str | None = None
     minutes: int | None = None
+    servings: int | None = None
     protein_g: int | None = None
     diet: str | None = None
     cuisine: str | None = None
@@ -99,6 +105,22 @@ _DIET_ALIASES = {
     "no restriction": "Omnivore",
 }
 _MARKABLE = ("title", "minutes", "protein_g", "diet", "ingredients", "instructions")
+# Words that, in a recipe's steps but not its ingredient list, break a dietary need ("splash of wine").
+_NEED_STEP_RE = {
+    "contains_pork": re.compile(r"\b(pork|bacon|ham|lard|pancetta|prosciutto|chorizo|salami)\b", re.I),
+    "contains_alcohol": re.compile(r"\b(wine|beer|rum|vodka|whisk(?:e)?y|brandy|sake|mirin|liqueur|bourbon)\b", re.I),
+    "contains_shellfish": re.compile(r"\b(shrimp|prawns?|crab|lobster|clams?|mussels?|oysters?|scallops?|squid)\b", re.I),
+    "contains_gluten": re.compile(r"\b(flour|bread|breadcrumbs|pasta|noodles|couscous|barley|wheat|soy sauce|panko)\b", re.I),
+    "contains_dairy": re.compile(r"\b(milk|butter|cheese|cream|yogurt|yoghurt|ghee|paneer|whey)\b", re.I),
+}
+# (field, what the card says) for each extra dietary need; a "yes" blocks, "disputed" warns.
+_NEED_CHECKS = {
+    "Halal": [("contains_pork", "halal"), ("contains_alcohol", "halal")],
+    "Kosher": [("contains_pork", "kosher"), ("contains_shellfish", "kosher")],
+    "Gluten-free": [("contains_gluten", "gluten-free")],
+    "Dairy-free": [("contains_dairy", "dairy-free")],
+    "Low-sodium": [("high_sodium", "low-sodium")],
+}
 
 
 @dataclass
@@ -110,6 +132,13 @@ class Constraints:
     priority: str = "Best pantry match"
     high_protein: bool = False
     request: str = ""
+    needs: list[str] = field(default_factory=list)
+    # Disputed ingredients this user has checked; they stop warning for them.
+    acknowledged: list[str] = field(default_factory=list)
+    use_soon: list[str] = field(default_factory=list)
+    loved: list[str] = field(default_factory=list)
+    disliked: list[str] = field(default_factory=list)
+    feedback_notes: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -137,7 +166,7 @@ def _ingredient(name: str) -> str:
 
 def _unit(value: str | None) -> str:
     unit = normalize_name(value) if isinstance(value, str) else ""
-    return _UNIT_ALIASES.get(unit, unit)
+    return clean_unit(_UNIT_ALIASES.get(unit, unit))
 
 
 def _positive(value) -> float:
@@ -155,10 +184,13 @@ def build_prompt(pantry: list[dict], constraints: Constraints) -> str:
              "unit": str(row.get("Unit", ""))}
             for row in pantry if str(row.get("Ingredient", "")).strip()
         ],
-        "hard_constraints": {"diet": constraints.diet, "max_minutes": constraints.max_minutes,
-                             "avoid": constraints.avoid},
+        "hard_constraints": {"diet": constraints.diet, "dietary_needs": constraints.needs,
+                             "max_minutes": constraints.max_minutes, "avoid": constraints.avoid},
         "preferences": {"cuisine": constraints.cuisine, "priority": constraints.priority,
-                        "high_protein": constraints.high_protein, "meal_request": constraints.request},
+                        "high_protein": constraints.high_protein, "meal_request": constraints.request,
+                        "use_soon": constraints.use_soon[:10], "liked_recipes": constraints.loved[:5],
+                        "disliked_recipes": constraints.disliked[:5],
+                        "feedback_notes": constraints.feedback_notes[:5]},
     }
     return json.dumps(data, ensure_ascii=False)
 
@@ -365,14 +397,7 @@ def rank_recipes(recipes: list[dict], constraints: Constraints, pantry: list[dic
     labels (from app.ingredient_labels) switches the diet and peanut checks from the regex word
     lists to saved per-ingredient labels. Without it, the regex rules apply as before.
     """
-    available = {}
-    for row in pantry:
-        name = _ingredient(row.get("Ingredient", ""))
-        quantity = _positive(row.get("Quantity"))
-        if name and quantity:
-            units = available.setdefault(name, {})
-            unit = _unit(row.get("Unit"))
-            units[unit] = units.get(unit, 0) + quantity
+    available = pantry_stock(pantry)
     cards = []
     for recipe in recipes:
         if not _passes_hard_filters(recipe, constraints, labels):
@@ -383,6 +408,19 @@ def rank_recipes(recipes: list[dict], constraints: Constraints, pantry: list[dic
         cards.append(card)
     cards.sort(key=lambda card: _sort_key(card, constraints))
     return cards
+
+
+def pantry_stock(pantry: list[dict]) -> dict[str, dict[str, float]]:
+    """{ingredient: {unit: quantity}} for every positive pantry row."""
+    available: dict[str, dict[str, float]] = {}
+    for row in pantry:
+        name = _ingredient(row.get("Ingredient", ""))
+        quantity = _positive(row.get("Quantity"))
+        if name and quantity:
+            units = available.setdefault(name, {})
+            unit = _unit(row.get("Unit"))
+            units[unit] = units.get(unit, 0) + quantity
+    return available
 
 
 def _recipe_from_entry(entry: dict, index: int) -> dict | str:
@@ -440,6 +478,8 @@ def _recipe_from_entry(entry: dict, index: int) -> dict | str:
     title = title.strip() if isinstance(title, str) else ""
     if not title and "title" not in missing:
         missing.append("title")
+    servings = _whole_number(entry.get("servings"))
+    servings = servings if servings and servings <= 100 else None
     minutes = _whole_number(entry.get("minutes"))
     if minutes is None and "minutes" not in missing:
         missing.append("minutes")
@@ -466,6 +506,7 @@ def _recipe_from_entry(entry: dict, index: int) -> dict | str:
         "id": f"{slug}-{index}",
         "title": title or "Untitled recipe",
         "time": minutes,
+        "servings": servings,
         "protein": protein,
         "diet": diet,
         "cuisine": cuisine,
@@ -489,7 +530,17 @@ def label_names(recipe: dict) -> list[str]:
 
 
 def needs_labels(constraints: Constraints) -> bool:
-    return constraints.diet in {"Vegan", "Vegetarian"} or _avoids_peanut(constraints)
+    return constraints.diet in {"Vegan", "Vegetarian"} or _avoids_peanut(constraints) or bool(constraints.needs)
+
+
+def label_fields(constraints: Constraints) -> list[str]:
+    """The saved-label fields these limits read."""
+    fields = ["non_vegetarian", "non_vegan", "contains_peanut"]
+    for need in constraints.needs:
+        fields += [field for field, _word in _NEED_CHECKS.get(need, [])]
+        if need == "Kosher":
+            fields.append("contains_dairy")
+    return list(dict.fromkeys(fields))
 
 
 def _avoids_peanut(constraints: Constraints) -> bool:
@@ -498,7 +549,11 @@ def _avoids_peanut(constraints: Constraints) -> bool:
 
 def label_verdict(recipe: dict, constraints: Constraints, labels: dict[str, dict[str, str]]) -> tuple[bool, list[str]]:
     """(passes, warnings). "yes" blocks, "disputed" warns, and a name with no label blocks: a hard
-    limit fails closed when its check could not run."""
+    limit fails closed when its check could not run.
+
+    An ingredient the user has marked as checked does not warn again, so the warnings that remain
+    are worth reading.
+    """
     checks = []
     if constraints.diet == "Vegan":
         checks.append(("non_vegan", "vegan"))
@@ -506,17 +561,44 @@ def label_verdict(recipe: dict, constraints: Constraints, labels: dict[str, dict
         checks.append(("non_vegetarian", "vegetarian"))
     if _avoids_peanut(constraints):
         checks.append(("contains_peanut", "peanut-free"))
+    for need in constraints.needs:
+        checks += _NEED_CHECKS.get(need, [])
+    acknowledged = {normalize_name(name) for name in constraints.acknowledged}
+    religious = [need for need in ("Halal", "Kosher") if need in constraints.needs]
     warnings = []
+    has_meat = has_dairy = False
     for name in label_names(recipe):
         if not str(name).strip():
             continue
-        label = labels.get(normalize_name(name))
+        key = normalize_name(name)
+        label = labels.get(key)
+        words = []
         for field, word in checks:
             value = label.get(field) if label else None
             if value not in {"no", "disputed"}:
                 return False, []
             if value == "disputed":
-                warnings.append(f"{name} may not be {word}, depending on the brand. Check its label.")
+                words.append(word)
+        if religious:
+            # Meat is allowed only when it is certified, which no label can know: it warns.
+            meat = label.get("non_vegetarian") if label else None
+            if meat is None:
+                return False, []
+            if meat == "yes":
+                has_meat = True
+                words += [f"{need.lower()}-certified" for need in religious]
+        if "Kosher" in constraints.needs:
+            dairy = label.get("contains_dairy") if label else None
+            if dairy is None:
+                return False, []
+            has_dairy = has_dairy or dairy == "yes"
+        if words and key not in acknowledged:
+            word_list = " or ".join(dict.fromkeys(words))
+            warnings.append(f"{name} may not be {word_list}, depending on the brand. Check its label.")
+    # Kosher never mixes meat and dairy. Fish with dairy is allowed, but the labels cannot tell fish
+    # from meat, so the check stays strict.
+    if "Kosher" in constraints.needs and has_meat and has_dairy:
+        return False, []
     return True, warnings
 
 
@@ -548,6 +630,11 @@ def _passes_hard_filters(recipe: dict, constraints: Constraints,
         steps = _without_names(" ".join(recipe.get("instructions") or []), label_names(recipe))
         if diet in {"Vegan", "Vegetarian"} and _ingredients_break_diet([steps], diet):
             return False
+        for need in constraints.needs:
+            for field, _word in _NEED_CHECKS.get(need, []):
+                pattern = _NEED_STEP_RE.get(field)
+                if pattern is not None and pattern.search(steps):
+                    return False
     elif diet in {"Vegan", "Vegetarian"} and _ingredients_break_diet(mentions, diet):
         return False
     if constraints.max_minutes is not None:
@@ -582,16 +669,19 @@ def _card(recipe: dict, available: dict[str, dict[str, float]], constraints: Con
     amounts = recipe.get("ingredient_amounts") or {}
     missing = []
     uncertain = []
+    shortfall = {}
     for item in ingredients:
         name = _ingredient(item)
         stock = available.get(name)
         amount = amounts.get(name)
+        have = total_in(stock, amount[1]) if stock and amount else None
         if not stock:
             missing.append(item)
-        elif not amount or amount[1] not in stock:
+        elif not amount or have is None:
             uncertain.append(item)
-        elif stock[amount[1]] < amount[0]:
+        elif have + 1e-9 < amount[0]:
             missing.append(item)
+            shortfall[item] = (round(amount[0] - have, 3), amount[1])
     if not ingredients:
         missing_note = "Ingredients were not returned"
     else:
@@ -627,6 +717,11 @@ def _card(recipe: dict, available: dict[str, dict[str, float]], constraints: Con
     field_notes = [_field_note(name) for name in recipe.get("missing_fields") or []]
     if undeclared:
         field_notes.append("Steps mention unlisted pantry items: " + ", ".join(undeclared))
+    soon = {_ingredient(name) for name in constraints.use_soon}
+    uses_soon = [item for item in ingredients if _ingredient(item) in soon and item not in missing]
+    key = _recipe_key(recipe.get("title"))
+    rating = "loved" if key in {_recipe_key(t) for t in constraints.loved} else (
+        "disliked" if key in {_recipe_key(t) for t in constraints.disliked} else None)
     return {
         "recipe": recipe,
         "score": score,
@@ -634,6 +729,9 @@ def _card(recipe: dict, available: dict[str, dict[str, float]], constraints: Con
         "uncertain": uncertain,
         "required_amounts": {item: amounts[_ingredient(item)] for item in ingredients
                              if _ingredient(item) in amounts},
+        "shortfall": shortfall,
+        "uses_soon": uses_soon,
+        "rating": rating,
         "available_count": have,
         "required_count": required,
         "status": status,
@@ -656,21 +754,30 @@ def _field_note(name: str) -> str:
 
 
 def _sort_key(card: dict, constraints: Constraints) -> tuple:
+    """A disliked recipe always sorts last. Within the user's priority, recipes that use food about
+    to expire, then recipes the user loved, come first among equals."""
     recipe = card["recipe"]
     score = card["score"]
     missing_n = len(card["missing"])
     minutes = recipe["time"] if isinstance(recipe.get("time"), int) else 10**6
     protein = recipe["protein"] if isinstance(recipe.get("protein"), int) else -1
+    disliked = card.get("rating") == "disliked"
+    soon = -len(card.get("uses_soon") or [])
+    loved = 0 if card.get("rating") == "loved" else 1
     priority = constraints.priority
     if priority == "Fastest":
-        return (minutes, -score, missing_n)
+        return (disliked, minutes, -score, soon, loved, missing_n)
     if priority == "Highest protein":
-        return (-protein, -score, missing_n)
+        return (disliked, -protein, -score, soon, loved, missing_n)
     if priority == "Fewest missing ingredients":
-        return (missing_n, -score, minutes)
+        return (disliked, missing_n, -score, soon, loved, minutes)
     if constraints.high_protein:
-        return (-score, missing_n, -protein, minutes)
-    return (-score, missing_n, minutes)
+        return (disliked, -score, soon, loved, missing_n, -protein, minutes)
+    return (disliked, -score, soon, loved, missing_n, minutes)
+
+
+def _recipe_key(title) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", str(title or "").lower()).strip() or "untitled recipe"
 
 
 def _diet_label(value) -> str | None:

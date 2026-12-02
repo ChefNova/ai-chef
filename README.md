@@ -34,6 +34,30 @@ IS 492 Generative AI & Human-AI Systems, University of Illinois Urbana-Champaign
 
 Accounts use a username and password (salted scrypt hash) or Google sign-in, and each account keeps its own pantry and preferences. The deployed app stores them in Supabase Postgres; locally they live in SQLite.
 
+**Everyday use:**
+- **First run.** A short onboarding sets your diet, other needs and allergens, and your staples.
+- **Pantry upkeep:**
+  - *I cooked this* takes the recipe's amounts out of the pantry, converting units.
+  - Expiry dates are estimated and editable, and food about to expire is used first.
+  - Receipts already added are recognized.
+  - "I ran out of butter" goes to the shopping list, not the pantry.
+- **Recipes:**
+  - Save recipes and see what you cooked.
+  - Rate recipes; loved ones rank first and disliked ones last.
+  - Scale servings, with the pantry check updated.
+  - Send missing ingredients to the shopping list.
+  - Cook step by step with timers.
+- **More dietary needs:** halal, kosher, gluten-free, dairy-free and low-sodium. Each is checked against saved per-ingredient labels.
+  - New names are labeled twice, and any disagreement is marked "disputed".
+  - A disputed ingredient warns until you mark that you checked your brand.
+  - Users can report a recipe that broke their diet; reviewers fix the label on a Label review page.
+- **Your account:**
+  - Email verification and password reset by emailed code.
+  - Sign-in lockout after repeated failures.
+  - Password change, data export as JSON, and account deletion.
+
+Setup for email, reviewers and the demo pantry is in [app/INSTALL.md](app/INSTALL.md#5d--email-reviewers-and-the-demo-pantry-optional).
+
 > **Not an allergy checker.** The dietary filters are preference filters. Nothing in this project establishes allergy safety, and the app says so above every set of recommendations.
 
 ## Evaluation results
@@ -63,7 +87,7 @@ docs/
   FINAL_REPORT.md             final report
   study_materials/track_b/    benchmark dataset, protocol, raw results, manual review
   figures/                    charts used in the report
-tests/                      pytest suite (270 tests)
+tests/                      pytest suite (316 tests)
 validation/
   track_b/                    Experiments 1–4 (benchmark, saved labels, charts)
   extraction/                 Experiment 5 (synthetic receipts, typed lists, voice)

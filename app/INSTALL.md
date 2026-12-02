@@ -90,6 +90,16 @@ To use Supabase locally too, put the same line in `app/.env` (git-ignored). Leav
 
 Row-level security is turned on for every ChefNova table, with no policies, so Supabase's public REST API cannot read them; the app connects as the table owner, which RLS does not limit. Tests never use `CHEFNOVA_DATABASE_URL`. To run the storage tests against Postgres, set `CHEFNOVA_TEST_DATABASE_URL`; each run uses a throwaway schema and drops it.
 
+## 5d — Email, reviewers, and the demo pantry (optional)
+
+- **Email.** Verification codes and password-reset codes need an SMTP server. Set `CHEFNOVA_SMTP_HOST`, `CHEFNOVA_SMTP_PORT` (587 for STARTTLS, 465 for SSL), `CHEFNOVA_SMTP_USER`, `CHEFNOVA_SMTP_PASSWORD`, and optionally `CHEFNOVA_MAIL_FROM`. Without them, the app says email is not set up and never pretends a code was sent. For local development, `CHEFNOVA_MAIL_BACKEND=console` prints each email, code included, to the server log.
+- **Reviewers.** `CHEFNOVA_ADMIN_USERS=alice,bob` lets those usernames open **Label review**, where they see user reports of recipes that broke a diet and can save a human label for any ingredient. A human label is never overwritten by the AI.
+- **Demo pantry.** `CHEFNOVA_DEMO_PANTRY=1` gives each new account the six starter items. Without it, new accounts start empty and choose staples during onboarding.
+
+On Streamlit Community Cloud, put these as root-level keys in *App settings → Secrets*; root-level secrets are also available to the app as environment variables.
+
+Five wrong passwords for a username lock it for 15 minutes, whether or not the account exists.
+
 ## 6 — Run the app
 
 ```bash

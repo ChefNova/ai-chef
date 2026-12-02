@@ -1,20 +1,34 @@
 import html
+import json
 import os
 import re
 import sqlite3
 import tempfile
 import time
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 from pydantic import ValidationError
 
+from app import mailer
+from app.cooking import (
+    deduction_rows,
+    receipt_fingerprints,
+    scale_recipe,
+    servings_factor,
+    shopping_lines,
+    step_timers,
+)
+from app.grocery_text import split_lacking
 from app.ingredient_labels import label_ingredients
 from app.recipe_recommendations import (
     GROQ_RECIPE_MODEL,
     RECIPE_MODEL,
     Constraints,
+    label_fields,
     label_names,
     needs_labels,
     rank_recipes,
@@ -26,14 +40,26 @@ from app.receipt_extractor import (
     groq_extract_items_with_empty_retry,
 )
 from app.schemas import ReceiptExtraction
-from app.storage import PantryStore, StorageError
+from app.shelf_life import estimated_expiry
+from app.storage import (
+    ALL_LABEL_FIELDS,
+    LABEL_FIELDS,
+    LABEL_VALUES,
+    LoginLockedError,
+    PantryStore,
+    StorageError,
+    TokenError,
+    recipe_key,
+)
 from app.storage_models import (
     CUISINE_CHOICES,
     DIET_CHOICES,
     MAX_MINUTES_CHOICES,
+    NEED_CHOICES,
     PRIORITY_CHOICES,
     PantryItemCreate,
     PreferencesUpdate,
+    ShoppingItemCreate,
     normalize_username,
 )
 
@@ -231,6 +257,19 @@ div.stButton > button:hover {
 }
 .pill-row { display:flex; align-items:center; gap:4px; flex-wrap:wrap; margin-top:8px; }
 .pill-row .pill { margin:0; }
+.soon-badge {
+    display:inline-block; padding:4px 9px; border-radius:999px; margin-top:6px;
+    background:#eef4e8; color:#41613b; font-size:11px; font-weight:700;
+}
+.rating-badge {
+    display:inline-block; padding:4px 9px; border-radius:999px; margin:6px 0 0 4px;
+    background:#fbeee6; color:#8d4d2d; font-size:11px; font-weight:700;
+}
+.step-card {
+    background: rgba(255,255,255,.97); border: 1px solid #e3ded5; border-radius: 18px;
+    padding: 26px 30px; font-size: 22px; line-height: 1.5; color: #202020;
+    box-shadow: 0 8px 28px rgba(74,62,45,.08);
+}
 </style>
 """,
     unsafe_allow_html=True,
@@ -427,6 +466,11 @@ def init_state():
         "recommendation_error": None,
         "recommendation_notice": None,
         "selected_recipe": None,
+        "servings_wanted": None,
+        "cook_step": 0,
+        "lacking_items": [],
+        "receipt_fingerprints": [],
+        "receipt_seen_at": None,
     }
     for key, value in defaults.items():
         if key not in st.session_state:
@@ -475,6 +519,25 @@ def describe_save_error(exc):
     return str(exc)
 
 
+def clean_date(value):
+    """A date from a table cell (date, Timestamp, ISO text, or blank), or None."""
+    if value is None or value == "" or (isinstance(value, float) and value != value):
+        return None
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    if hasattr(value, "date") and callable(value.date):
+        try:
+            return value.date()
+        except (TypeError, ValueError):
+            return None
+    try:
+        return date.fromisoformat(str(value)[:10])
+    except ValueError:
+        return None
+
+
 def merge_inventory_items(items):
     rows = []
     for item in items:
@@ -486,9 +549,29 @@ def merge_inventory_items(items):
                 "name": ingredient.title(),
                 "quantity": clean_number(item.get("Quantity", 1), 1),
                 "unit": str(item.get("Unit", "count") or "count").strip(),
+                "expires_on": clean_date(item.get("Expires")),
             }
         )
     return save_pantry(store.add_items, rows)
+
+
+def with_expiry_estimates(items):
+    """Fill a blank Expires with a typical shelf life the user can change; say it is an estimate."""
+    for item in items:
+        if clean_date(item.get("Expires")) is None:
+            estimate = estimated_expiry(item.get("Ingredient", ""), item.get("Unit") or "")
+            item["Expires"] = estimate
+            if estimate is not None:
+                reason = str(item.get("Review Reason") or "").strip()
+                item["Review Reason"] = (reason + " " if reason else "") + "Expiry is an estimate."
+    return items
+
+
+def drop_lacking(items, text):
+    """Remove items the user said they do not have; remember them for the shopping list."""
+    kept, lacking = split_lacking(items, text)
+    st.session_state.lacking_items = lacking
+    return kept
 
 
 def extract_groceries_from_text(text, gemini_api_key=None, groq_api_key=None):
@@ -506,6 +589,7 @@ Rules:
 - If a field is unclear, return null.
 - Preserve quantities and package descriptions exactly when stated.
 - Ignore cooking instructions and unrelated commentary.
+- Skip anything the user says they do NOT have: ran out of, out of, need to buy, used up, no more.
 - Return only the requested JSON structure.
 
 User input:
@@ -835,6 +919,10 @@ def current_constraints():
     if st.session_state.conversation_keywords:
         extra = ", ".join(st.session_state.conversation_keywords)
         request = f"{request}\nAlso: {extra}".strip()
+    ratings = st.session_state.get("user_ratings") or []
+    notes = []
+    for rating in ratings:
+        notes += [f"{tag} ({rating.title})" for tag in rating.tags]
     return Constraints(
         diet=st.session_state.diet_pref,
         max_minutes=effective_max_time(),
@@ -843,7 +931,36 @@ def current_constraints():
         priority=st.session_state.priority_pref,
         high_protein=bool(st.session_state.high_protein_pref),
         request=request,
+        needs=list(st.session_state.get("needs_pref") or []),
+        acknowledged=list(st.session_state.get("acknowledged_labels") or []),
+        use_soon=[row["Ingredient"] for row in use_soon_items()],
+        loved=[rating.title for rating in ratings if rating.rating == "loved"],
+        disliked=[rating.title for rating in ratings if rating.rating == "disliked"],
+        feedback_notes=notes,
     )
+
+
+USE_SOON_DAYS = 3
+
+
+def days_left(row):
+    expires = clean_date(row.get("Expires"))
+    return None if expires is None else (expires - date.today()).days
+
+
+def use_soon_items():
+    """Pantry rows that expire within USE_SOON_DAYS (not already past), soonest first."""
+    rows = [row for row in st.session_state.get("inventory") or [] if days_left(row) is not None]
+    return sorted((row for row in rows if 0 <= days_left(row) <= USE_SOON_DAYS), key=days_left)
+
+
+def expired_items():
+    return [row for row in st.session_state.get("inventory") or [] if (days_left(row) or 0) < 0]
+
+
+def is_admin():
+    admins = {name.strip().lower() for name in os.getenv("CHEFNOVA_ADMIN_USERS", "").split(",") if name.strip()}
+    return st.session_state.get("profile") in admins
 
 
 def refresh_recommendations():
@@ -875,12 +992,18 @@ def recipe_labels(recipes, constraints):
     """
     if not needs_labels(constraints):
         return None
+    fields = label_fields(constraints)
     known = st.session_state.setdefault("ingredient_labels", {})
     tried = st.session_state.setdefault("ingredient_labels_tried", set())
     wanted = {normalize_name(name) for recipe in recipes for name in label_names(recipe) if str(name).strip()}
-    new = wanted - known.keys() - tried
+
+    def complete(name):
+        return all(field in known.get(name, {}) for field in fields)
+
+    new = {name for name in wanted if not complete(name) and (name, tuple(fields)) not in tried}
     if new:
-        tried.update(new)  # One attempt per name per session, so a failing provider is not called every rerun.
+        # One attempt per name and set of limits per session, so a failing provider is not called every rerun.
+        tried.update((name, tuple(fields)) for name in new)
         st.session_state.label_error = None
         try:
             known.update(label_ingredients(
@@ -888,10 +1011,13 @@ def recipe_labels(recipes, constraints):
                 store,
                 (st.session_state.groq_api_key or "").strip() or os.getenv("GROQ_API_KEY"),
                 (st.session_state.gemini_api_key or "").strip() or os.getenv("GEMINI_API_KEY"),
+                fields=fields,
+                passes=2,  # Two labelings; any disagreement becomes "disputed" and warns.
             ))
+            store.count_label_use(wanted)
         except SAVE_ERRORS as exc:
             st.session_state.label_error = describe_save_error(exc)
-    st.session_state.unlabeled_names = sorted(wanted - known.keys())
+    st.session_state.unlabeled_names = sorted(name for name in wanted if not complete(name))
     return known
 
 
@@ -965,7 +1091,12 @@ NO_TIME_LIMIT = "No limit"
 MAX_TIME_CHOICES = [label_from_minutes(minutes) for minutes in MAX_MINUTES_CHOICES] + [NO_TIME_LIMIT]
 SAVE_ERRORS = (StorageError, ValidationError, sqlite3.Error)
 
-# Only the starter rows of a brand-new profile. An emptied pantry stays empty.
+# Demo rows for a brand-new profile, only when CHEFNOVA_DEMO_PANTRY=1 (a class demo). Real users start
+# empty and pick their staples in onboarding. An emptied pantry stays empty either way.
+def starter_items():
+    return STARTER_ITEMS if os.getenv("CHEFNOVA_DEMO_PANTRY", "").strip() == "1" else []
+
+
 STARTER_ITEMS = [
     PantryItemCreate(name=row["Ingredient"], quantity=row["Quantity"], unit=row["Unit"])
     for row in DEFAULT_INVENTORY
@@ -985,6 +1116,7 @@ PREFERENCE_FIELDS = {
         lambda saved: ", ".join(saved.dietary_restrictions),
         lambda value: {"dietary_restrictions": parse_avoid_terms(value)},
     ),
+    "needs_pref": (lambda saved: list(saved.needs), lambda value: {"needs": list(value or [])}),
 }
 
 
@@ -999,6 +1131,9 @@ def password_sign_in():
     """Form callback for an existing username/password account."""
     try:
         user = PantryStore().check_password(st.session_state.signin_username, st.session_state.signin_password)
+    except LoginLockedError as exc:
+        st.session_state.auth_error = str(exc)
+        return
     except (*SAVE_ERRORS, OSError) as exc:
         st.session_state.auth_error = f"Could not check the account. {exc}"
         return
@@ -1015,15 +1150,72 @@ def password_create_account():
         st.session_state.auth_error = "The two passwords do not match."
         return
     try:
-        user = PantryStore().create_account(
+        new_store = PantryStore()
+        user = new_store.create_account(
             st.session_state.signup_username,
             st.session_state.signup_email,
             st.session_state.signup_password,
-            seed_items=STARTER_ITEMS,
+            seed_items=starter_items(),
         )
     except (ValueError, *SAVE_ERRORS, OSError) as exc:
         st.session_state.auth_error = str(exc)
         return
+    st.session_state.password_user = user.username
+    if mailer.email_enabled():
+        send_verification_code(new_store, user.username)
+
+
+def send_verification_code(target_store, username):
+    """Email a verification code. Sets a message for the Account page either way."""
+    try:
+        issued = target_store.issue_code("verify_email", username=username)
+        if issued is None:
+            return
+        mailer.send_code(issued[1], "verify_email", issued[0])
+        st.session_state.account_notice = f"We sent a verification code to {issued[1]}."
+    except (TokenError, RuntimeError) as exc:
+        st.session_state.account_notice = f"No code was sent. {exc}"
+
+
+def request_password_reset():
+    """Form callback. The reply is the same whether or not the email has an account."""
+    email = st.session_state.reset_email
+    st.session_state.reset_stage = "code"
+    st.session_state.reset_for = email
+    if not mailer.email_enabled():
+        st.session_state.auth_error = "Password reset by email is not set up on this server. Ask the app's administrator."
+        st.session_state.reset_stage = None
+        return
+    try:
+        issued = PantryStore().issue_code("reset_password", email=email)
+        if issued is not None:
+            mailer.send_code(issued[1], "reset_password", issued[0])
+    except TokenError as exc:
+        st.session_state.auth_error = str(exc)
+        return
+    except RuntimeError:
+        st.session_state.auth_error = "The email could not be sent. Try again later."
+        return
+    st.session_state.auth_notice = (
+        "If that email belongs to a ChefNova account, a reset code is on its way. It works for 30 minutes."
+    )
+
+
+def finish_password_reset():
+    if st.session_state.reset_password_new != st.session_state.reset_password_confirm:
+        st.session_state.auth_error = "The two passwords do not match."
+        return
+    try:
+        user = PantryStore().reset_password(
+            st.session_state.reset_for, st.session_state.reset_code, st.session_state.reset_password_new
+        )
+    except (ValueError, TokenError, LoginLockedError) as exc:
+        st.session_state.auth_error = str(exc)
+        return
+    except (*SAVE_ERRORS, OSError) as exc:
+        st.session_state.auth_error = f"Could not reset the password. {exc}"
+        return
+    st.session_state.reset_stage = None
     st.session_state.password_user = user.username
 
 
@@ -1039,9 +1231,29 @@ def require_login():
     st.write("Sign in to open your saved pantry, or create an account.")
     if error := st.session_state.pop("auth_error", None):
         st.error(error)
+    if notice := st.session_state.pop("auth_notice", None):
+        st.success(notice)
 
     # Keyed, so an error from Create account keeps that tab open instead of jumping back to Sign in.
-    sign_in_tab, create_tab = st.tabs(["Sign in", "Create account"], key="auth_tab", on_change="rerun")
+    sign_in_tab, create_tab, reset_tab = st.tabs(
+        ["Sign in", "Create account", "Forgot password"], key="auth_tab", on_change="rerun"
+    )
+    with reset_tab:
+        if st.session_state.get("reset_stage") == "code":
+            st.caption(f"Enter the code sent to {st.session_state.get('reset_for')}, and choose a new password.")
+            with st.form("reset_finish_form"):
+                st.text_input("Code from the email", key="reset_code")
+                st.text_input("New password", type="password", key="reset_password_new", help="At least 8 characters.")
+                st.text_input("Confirm new password", type="password", key="reset_password_confirm")
+                st.form_submit_button("Set new password", type="primary", on_click=finish_password_reset)
+            if st.button("Use a different email"):
+                st.session_state.reset_stage = None
+                st.rerun()
+        else:
+            st.caption("We will email you a code to set a new password. Google accounts sign in with Google instead.")
+            with st.form("reset_request_form"):
+                st.text_input("Account email", key="reset_email", placeholder="name@example.com")
+                st.form_submit_button("Email me a code", type="primary", on_click=request_password_reset)
     with sign_in_tab:
         with st.form("signin_form"):
             st.text_input("Username", key="signin_username")
@@ -1088,15 +1300,19 @@ def load_saved_state():
     each new session must confirm it again before ranking.
     """
     profile = st.session_state.profile
-    store.ensure_user(profile, seed_items=STARTER_ITEMS)
+    store.ensure_user(profile, seed_items=starter_items())
 
     rows = [
-        {"Ingredient": item.name, "Quantity": clean_number(item.quantity, 0), "Unit": item.unit}
+        {"Ingredient": item.name, "Quantity": clean_number(item.quantity, 0), "Unit": item.unit,
+         "Expires": item.expires_on}
         for item in store.list_pantry(profile)
     ]
     if rows != st.session_state.get("inventory"):
         st.session_state.inventory = rows
         st.session_state.confirmed = False
+    st.session_state.account = store.get_account(profile)
+    st.session_state.user_ratings = store.list_ratings(profile)
+    st.session_state.acknowledged_labels = store.list_acknowledged(profile)
 
     # Streamlit forgets a widget's value once its page is off screen, which silently reset
     # hard filters such as avoid-ingredients. Reassigning each key every run prevents that.
@@ -1157,17 +1373,35 @@ with st.sidebar:
     if st.button("＋  Get Recipe", use_container_width=True):
         st.session_state.page = "Get Recipe"
         st.rerun()
+    if st.button("🛒  Shopping List", use_container_width=True):
+        st.session_state.page = "Shopping List"
+        st.rerun()
+    if st.button("♡  Saved & History", use_container_width=True):
+        st.session_state.page = "Saved & History"
+        st.rerun()
+    if st.button("⚙  Account", use_container_width=True):
+        st.session_state.page = "Account"
+        st.rerun()
+    if is_admin() and st.button("🏷  Label review", use_container_width=True):
+        st.session_state.page = "Label review"
+        st.rerun()
     if st.button("◎  Evaluation Plan", use_container_width=True):
         st.session_state.page = "Evaluation Plan"
         st.rerun()
 
     st.markdown("---")
+    soon_count, expired_count = len(use_soon_items()), len(expired_items())
+    freshness = ""
+    if soon_count:
+        freshness += f"{soon_count} to use soon<br>"
+    if expired_count:
+        freshness += f"{expired_count} past its date<br>"
     st.markdown(
         f"""
         <div class="small-note">
         <b>Inventory status</b><br><br>
         {'✓ Confirmed' if st.session_state.confirmed else '! Needs review'}<br>
-        {len(st.session_state.inventory)} pantry items<br><br>
+        {len(st.session_state.inventory)} pantry items<br>{freshness}<br>
         <b>Design principle</b><br><br>
         You control what is actually in your kitchen.<br><br>
         ChefNova interprets, recommends, and adapts.
@@ -1177,8 +1411,84 @@ with st.sidebar:
     )
 
 
+# ---------- Onboarding ----------
+STAPLES = ["Rice", "Pasta", "Eggs", "Milk", "Butter", "Olive Oil", "Onions", "Garlic", "Tomatoes", "Potatoes",
+           "Chickpeas", "Lentils", "Spinach", "Bread", "Cheese", "Chicken", "Tofu", "Flour", "Yogurt", "Frozen Peas"]
+
+
+def finish_onboarding(skip=False):
+    """Form callback: save the first preferences and staples, then never show this again."""
+    profile = st.session_state.profile
+    try:
+        if not skip:
+            store.update_preferences(profile, PreferencesUpdate(
+                diet=st.session_state.onboard_diet,
+                needs=list(st.session_state.onboard_needs or []),
+                dietary_restrictions=parse_avoid_terms(st.session_state.onboard_avoid),
+            ))
+            for key in ("diet_pref", "needs_pref", "avoid_pref"):
+                st.session_state.pop(key, None)  # Reloaded from the saved preferences on the next run.
+            staples = [
+                PantryItemCreate(name=name, quantity=1, unit="count", expires_on=estimated_expiry(name))
+                for name in st.session_state.onboard_staples or []
+            ]
+            if staples:
+                store.add_items(profile, staples)
+        store.set_onboarded(profile)
+    except SAVE_ERRORS as exc:
+        st.session_state.onboard_error = describe_save_error(exc)
+
+
+def show_onboarding():
+    with st.container(border=True):
+        st.markdown("### 👋 Welcome to ChefNova")
+        st.caption("Three quick choices, and you can change all of them later.")
+        if error := st.session_state.pop("onboard_error", None):
+            st.error(f"Nothing was saved. {error}")
+        with st.form("onboarding_form"):
+            st.markdown("**1. How do you eat?**")
+            c1, c2 = st.columns(2)
+            with c1:
+                st.selectbox("Diet", DIET_CHOICES, key="onboard_diet",
+                             index=DIET_CHOICES.index(st.session_state.get("diet_pref", DIET_CHOICES[0])))
+            with c2:
+                st.multiselect("Other dietary needs", NEED_CHOICES, key="onboard_needs")
+            st.text_input("Allergies or foods to avoid", key="onboard_avoid", placeholder="peanuts, shellfish, sesame",
+                          help="Recipes that list these are never shown. ChefNova is not an allergy checker.")
+            st.markdown("**2. What do you usually keep at home?** Tick a few to start your pantry.")
+            st.multiselect("Staples", STAPLES, key="onboard_staples", label_visibility="collapsed")
+            st.markdown("**3. Connect an AI provider**")
+            st.caption(
+                "ChefNova uses your own free API key. Get one from Groq (console.groq.com/keys) or "
+                "Google AI Studio (aistudio.google.com/apikey), then paste it on the My Inventory page. "
+                "Keys stay in this browser session and are never saved."
+            )
+            st.form_submit_button("Save and start", type="primary", on_click=finish_onboarding)
+        st.button("Skip for now", key="onboard_skip", on_click=finish_onboarding, kwargs={"skip": True})
+
+
+def show_freshness():
+    soon, expired = use_soon_items(), expired_items()
+    if not soon and not expired:
+        return
+    with st.container(border=True):
+        if soon:
+            listing = ", ".join(
+                f"{row['Ingredient']} ({'today' if days_left(row) == 0 else f'{days_left(row)} day' + ('s' if days_left(row) != 1 else '')})"
+                for row in soon
+            )
+            st.markdown(f"**🕒 Use soon:** {_esc(listing)}")
+            st.caption("Recipes that use these are ranked first among equally good matches.")
+        if expired:
+            st.markdown("**⚠️ Past its date:** " + _esc(", ".join(row["Ingredient"] for row in expired)))
+            st.caption("Check these before cooking, and remove them on My Inventory if they are gone.")
+
+
 # ---------- Home ----------
 def show_home():
+    if not (st.session_state.get("account") or {}).get("onboarded", True):
+        show_onboarding()
+    show_freshness()
     st.markdown(
         """
         <div style="padding:30px 36px 26px 36px;border-radius:22px;background:rgba(255,255,255,.80);border:1px solid rgba(226,218,206,.88);box-shadow:0 10px 28px rgba(74,62,45,.06);backdrop-filter:blur(8px);">
@@ -1335,18 +1645,34 @@ def show_inventory():
                                 tmp.write(receipt.getvalue())
                                 temp_path = tmp.name
 
-                            with st.spinner("Reading receipt and extracting grocery items..."):
+                            started = time.perf_counter()
+                            with st.status("Reading your receipt…", expanded=True) as status:
+                                def show_stage(text):
+                                    status.update(label=f"{text}…")
+                                    status.write(f"⏳ {text} ({time.perf_counter() - started:.0f} s)")
+
                                 result = extract_receipt(
                                     temp_path,
                                     gemini_api_key=st.session_state.gemini_api_key.strip(),
                                     groq_api_key=st.session_state.groq_api_key.strip() or None,
+                                    progress=show_stage,
+                                )
+                                status.update(
+                                    label=f"Done in {time.perf_counter() - started:.0f} s",
+                                    state="complete" if result.extraction is not None else "error",
+                                    expanded=False,
                                 )
 
                             st.session_state.receipt_extraction_source = result.source
                             st.session_state.receipt_ocr_text = result.ocr_text
+                            prints = receipt_fingerprints(receipt.getvalue(), result.ocr_text)
+                            st.session_state.receipt_fingerprints = prints
+                            st.session_state.receipt_seen_at = store.receipt_added_at(st.session_state.profile, prints)
 
                             if result.extraction is not None:
-                                st.session_state.review_items = build_receipt_review_items(result.extraction)
+                                st.session_state.review_items = with_expiry_estimates(
+                                    build_receipt_review_items(result.extraction)
+                                )
 
                                 if result.source == "groq":
                                     st.success("Receipt extracted with Groq. Review every item before adding it to your pantry.")
@@ -1400,7 +1726,10 @@ def show_inventory():
                             groq_api_key=st.session_state.groq_api_key.strip() or None,
                         )
                     if parsed:
-                        st.session_state.review_items = parsed
+                        parsed = drop_lacking(parsed, manual_text)
+                        st.session_state.receipt_fingerprints = []
+                        st.session_state.receipt_seen_at = None
+                        st.session_state.review_items = with_expiry_estimates(parsed)
                         if source == "groq":
                             st.success(f"Groq converted {len(parsed)} grocery item(s). Review the table on the right.")
                         elif source == "gemini_fallback":
@@ -1430,7 +1759,10 @@ def show_inventory():
                                     groq_api_key=st.session_state.groq_api_key.strip() or None,
                                 )
                             if parsed:
-                                st.session_state.review_items = parsed
+                                parsed = drop_lacking(parsed, transcript)
+                                st.session_state.receipt_fingerprints = []
+                                st.session_state.receipt_seen_at = None
+                                st.session_state.review_items = with_expiry_estimates(parsed)
                                 if source == "groq":
                                     st.success(
                                         f"Groq identified {len(parsed)} grocery item(s). "
@@ -1451,10 +1783,30 @@ def show_inventory():
                 unsafe_allow_html=True,
             )
 
+            if st.session_state.lacking_items:
+                lacking = st.session_state.lacking_items
+                st.info("Not added, because you said you don't have them: " + ", ".join(lacking) + ".")
+                if st.button("Add these to my shopping list", key="lacking_to_shopping"):
+                    store.add_shopping_items(
+                        st.session_state.profile,
+                        [ShoppingItemCreate(name=name.title(), note="you said you ran out") for name in lacking],
+                    )
+                    st.session_state.lacking_items = []
+                    st.toast("Added to your shopping list.")
+                    st.rerun()
+
+            if st.session_state.receipt_seen_at and st.session_state.review_items:
+                st.warning(
+                    f"You already added this receipt on {st.session_state.receipt_seen_at[:10]}. "
+                    "Adding it again doubles those quantities."
+                )
+                st.checkbox("Add it again anyway", key="receipt_add_again")
+
             review_columns = [
                 "Ingredient",
                 "Quantity",
                 "Unit",
+                "Expires",
                 "Package Size",
                 "Brand",
                 "Confidence",
@@ -1465,8 +1817,9 @@ def show_inventory():
             review_df = pd.DataFrame(st.session_state.review_items)
             for column in review_columns:
                 if column not in review_df.columns:
-                    review_df[column] = ""
+                    review_df[column] = None if column == "Expires" else ""
             review_df = review_df[review_columns]
+            review_df["Expires"] = review_df["Expires"].map(clean_date)
 
             edited_review_df = st.data_editor(
                 review_df,
@@ -1478,6 +1831,7 @@ def show_inventory():
                     "Ingredient": st.column_config.TextColumn("Ingredient", required=True),
                     "Quantity": st.column_config.NumberColumn("Quantity", min_value=0.0, step=1.0),
                     "Unit": st.column_config.TextColumn("Unit"),
+                    "Expires": st.column_config.DateColumn("Expires", help="Estimated when blank; change it to match the pack."),
                     "Package Size": st.column_config.TextColumn("Package Size"),
                     "Brand": st.column_config.TextColumn("Brand"),
                     "Confidence": st.column_config.NumberColumn("Confidence", min_value=0.0, max_value=1.0, step=0.01, disabled=True),
@@ -1488,24 +1842,34 @@ def show_inventory():
 
             c1, c2 = st.columns(2)
             with c1:
-                if st.button("Add reviewed items", use_container_width=True, disabled=edited_review_df.empty):
-                    reviewed = edited_review_df.fillna("").to_dict("records")
+                duplicate_blocked = bool(st.session_state.receipt_seen_at) and not st.session_state.get("receipt_add_again")
+                if st.button("Add reviewed items", use_container_width=True,
+                             disabled=edited_review_df.empty or duplicate_blocked):
+                    reviewed = edited_review_df.astype(object).where(edited_review_df.notna(), "").to_dict("records")
                     reviewed = [
                         {
                             "Ingredient": row.get("Ingredient", ""),
                             "Quantity": row.get("Quantity", ""),
                             "Unit": row.get("Unit", ""),
+                            "Expires": row.get("Expires"),
                         }
                         for row in reviewed
                         if str(row.get("Ingredient", "")).strip()
                     ]
                     if merge_inventory_items(reviewed):
+                        if st.session_state.receipt_fingerprints:
+                            store.record_receipt(st.session_state.profile, st.session_state.receipt_fingerprints)
                         st.session_state.review_items = []
+                        st.session_state.receipt_fingerprints = []
+                        st.session_state.receipt_seen_at = None
+                        st.session_state.pop("receipt_add_again", None)
                         st.success("Reviewed items were added. Confirm the pantry after checking the final list.")
                         st.rerun()
             with c2:
                 if st.button("Clear review", use_container_width=True, disabled=edited_review_df.empty):
                     st.session_state.review_items = []
+                    st.session_state.receipt_fingerprints = []
+                    st.session_state.receipt_seen_at = None
                     st.rerun()
 
     with pantry_tab:
@@ -1529,7 +1893,8 @@ def show_inventory():
             unsafe_allow_html=True,
         )
 
-        inventory_df = pd.DataFrame(st.session_state.inventory, columns=["Ingredient", "Quantity", "Unit"])
+        inventory_df = pd.DataFrame(st.session_state.inventory, columns=["Ingredient", "Quantity", "Unit", "Expires"])
+        inventory_df["Expires"] = inventory_df["Expires"].map(clean_date)
         edited_inventory_df = st.data_editor(
             inventory_df,
             use_container_width=True,
@@ -1540,6 +1905,7 @@ def show_inventory():
                 "Ingredient": st.column_config.TextColumn("Ingredient", required=True),
                 "Quantity": st.column_config.NumberColumn("Quantity", min_value=0.0, step=1.0),
                 "Unit": st.column_config.TextColumn("Unit"),
+                "Expires": st.column_config.DateColumn("Expires", help="Optional. Food expiring within 3 days is used first."),
             },
         )
 
@@ -1547,13 +1913,15 @@ def show_inventory():
         with save_col:
             if st.button("Save pantry edits", use_container_width=True):
                 cleaned = []
-                for row in edited_inventory_df.fillna("").to_dict("records"):
+                edited_rows = edited_inventory_df.astype(object).where(edited_inventory_df.notna(), "")
+                for row in edited_rows.to_dict("records"):
                     if str(row.get("Ingredient", "")).strip():
                         cleaned.append(
                             {
                                 "name": str(row["Ingredient"]).strip().title(),
                                 "quantity": clean_number(row.get("Quantity", 1), 1),
                                 "unit": str(row.get("Unit", "count") or "count").strip(),
+                                "expires_on": clean_date(row.get("Expires")),
                             }
                         )
                 if save_pantry(store.replace_pantry, cleaned):
@@ -1604,11 +1972,20 @@ def show_get_recipe():
             on_change=save_preference,
             args=("max_time_pref",),
         )
+    st.multiselect(
+        "Other dietary needs",
+        NEED_CHOICES,
+        key="needs_pref",
+        help="Each is a hard filter, checked ingredient by ingredient. Halal and kosher meat must be certified, "
+             "which ChefNova cannot know, so those recipes warn you to check.",
+        on_change=save_preference,
+        args=("needs_pref",),
+    )
     st.text_input(
-        "Avoid ingredients",
+        "Avoid ingredients and allergens",
         key="avoid_pref",
-        placeholder="peanuts, shellfish",
-        help="Recipes that list these ingredients are dropped. This is a hard filter.",
+        placeholder="peanuts, shellfish, sesame",
+        help="Recipes that list these ingredients are dropped. This is a hard filter, not an allergy check.",
         on_change=save_preference,
         args=("avoid_pref",),
     )
@@ -1680,6 +2057,12 @@ def recipe_card(result, key):
         missing_note = f"{missing_note}. {notes}"
     diet = recipe.get("diet") or "diet not listed"
     tags = "".join(f'<span class="pill">{_esc(tag)}</span>' for tag in recipe.get("tags") or [])
+    if result.get("uses_soon"):
+        tags += f'<br><span class="soon-badge">🕒 Uses {_esc(", ".join(result["uses_soon"]))} before it expires</span>'
+    if result.get("rating") == "loved":
+        tags += '<span class="rating-badge">♥ You loved this</span>'
+    elif result.get("rating") == "disliked":
+        tags += '<span class="rating-badge">You disliked this</span>'
     st.markdown(
         f"""
         <div class="recipe-card">
@@ -1697,9 +2080,8 @@ def recipe_card(result, key):
         unsafe_allow_html=True,
     )
     if st.button("View recipe", key=key, use_container_width=True):
-        st.session_state.selected_recipe = result
-        st.session_state.selected_recipe_id = recipe.get("id")
-        st.session_state.page = "Recipe Details"
+        st.session_state.details_return = "Recommendations"
+        open_recipe(recipe)
         st.rerun()
 
 
@@ -1710,7 +2092,8 @@ def show_recommendations():
         unsafe_allow_html=True,
     )
 
-    chips = [st.session_state.diet_pref, st.session_state.max_time_pref, st.session_state.priority_pref]
+    chips = [st.session_state.diet_pref, *(st.session_state.get("needs_pref") or []),
+             st.session_state.max_time_pref, st.session_state.priority_pref]
     if st.session_state.cuisine_pref != "Any":
         chips.append(st.session_state.cuisine_pref)
     if st.session_state.high_protein_pref:
@@ -1827,39 +2210,100 @@ def show_recommendations():
 
 
 # ---------- Recipe details ----------
-def show_recipe_details():
+RATING_TAGS = ["Too spicy", "Too bland", "Took longer than listed", "Too many dishes", "Portion too small",
+               "Portion too big", "Would cook again"]
+REPORT_RULES = ["Vegetarian", "Vegan", "Peanut-free", *NEED_CHOICES, "An ingredient I avoid", "Something else"]
+
+
+def open_recipe(recipe, page="Recipe Details"):
+    """Show a recipe from anywhere (recommendations, saved, history). The checks run again on the details page."""
+    st.session_state.selected_recipe = {"recipe": recipe}
+    st.session_state.selected_recipe_id = recipe.get("id")
+    st.session_state.servings_wanted = None
+    st.session_state.cook_step = 0
+    st.session_state.page = page
+
+
+def current_recipe_view():
+    """(recipe scaled to the chosen servings, its checked card) or (None, None) if it no longer passes."""
     selected = st.session_state.selected_recipe
     if not selected or not selected.get("recipe"):
-        st.warning("Choose a recipe from Recommendations first.")
-        if st.button("← Back to recommendations"):
-            st.session_state.page = "Recommendations"
-            st.rerun()
-        return
-
+        return None, None
     recipe = selected["recipe"]
+    wanted = st.session_state.servings_wanted
+    factor = servings_factor(recipe, wanted) if recipe.get("servings") else (wanted or 1.0)
+    scaled = scale_recipe(recipe, factor)
     constraints = current_constraints()
-    checked = rank_recipes([recipe], constraints, st.session_state.inventory, recipe_labels([recipe], constraints))
-    if not checked:
-        st.warning("This recipe no longer matches the current hard filters.")
-        if st.button("Back to recipes"):
-            st.session_state.page = "Recommendations"
-            st.rerun()
+    checked = rank_recipes([scaled], constraints, st.session_state.inventory, recipe_labels([scaled], constraints))
+    return scaled, (checked[0] if checked else None)
+
+
+def back_button(label=None, key=None):
+    if label is None:
+        label = "← Back to " + ("saved recipes" if st.session_state.get("details_return") == "Saved & History"
+                               else "recommendations")
+    if st.button(label, use_container_width=True, key=key):
+        st.session_state.page = st.session_state.get("details_return", "Recommendations")
+        st.rerun()
+
+
+def show_recipe_details():
+    recipe, result = current_recipe_view()
+    if recipe is None:
+        st.warning("Choose a recipe from Recommendations first.")
+        back_button()
         return
-    result = checked[0]
+    if result is None:
+        st.warning("This recipe no longer matches your current hard filters, so it is not shown.")
+        back_button("Back")
+        return
+    profile = st.session_state.profile
     ingredients = recipe.get("ingredients") or []
     missing = result["missing"]
     uncertain = result["uncertain"]
     present = [item for item in ingredients if item not in missing and item not in uncertain]
     diet = recipe.get("diet") or "diet not listed"
     field_notes = result["field_notes"]
+    key = recipe_key(recipe.get("title"))
+    saved_keys = {item.recipe_key for item in store.list_saved_recipes(profile)}
 
     st.markdown(f'<div class="page-title">{_esc(recipe.get("title"))}</div>', unsafe_allow_html=True)
+    servings_text = f"serves {recipe['servings']:g}" if recipe.get("servings") else "servings not listed"
     st.markdown(
-        f'<div class="page-subtitle">{_esc(_time_label(recipe))} · {_esc(_protein_label(recipe))} · {_esc(diet)} · Source: {_esc(recipe.get("source"))}</div>',
+        f'<div class="page-subtitle">{_esc(_time_label(recipe))} · {_esc(servings_text)} · {_esc(_protein_label(recipe))} · '
+        f'{_esc(diet)} · Source: {_esc(recipe.get("source"))}</div>',
         unsafe_allow_html=True,
     )
     if field_notes:
         st.warning(" ".join(field_notes))
+    show_label_checks(recipe)
+
+    a1, a2, a3, a4 = st.columns(4)
+    with a1:
+        if key in saved_keys:
+            if st.button("♥ Saved · remove", use_container_width=True):
+                store.unsave_recipe(profile, key)
+                st.rerun()
+        elif st.button("♡ Save recipe", use_container_width=True):
+            store.save_recipe(profile, st.session_state.selected_recipe["recipe"])
+            st.toast("Saved. Find it under Saved & History.")
+            st.rerun()
+    with a2:
+        lines = shopping_lines(recipe, st.session_state.inventory)
+        if st.button(f"🛒 Add {len(lines)} to shopping list", use_container_width=True, disabled=not lines):
+            store.add_shopping_items(profile, [ShoppingItemCreate(**line) for line in lines])
+            st.toast("Added the missing ingredients to your shopping list.")
+    with a3:
+        if st.button("👩‍🍳 Start cooking mode", use_container_width=True, disabled=not recipe.get("instructions")):
+            st.session_state.cook_step = 0
+            st.session_state.page = "Cook"
+            st.rerun()
+    with a4:
+        if st.button("✓ I cooked this", use_container_width=True):
+            st.session_state.show_cooked_form = True
+
+    if st.session_state.get("show_cooked_form"):
+        show_cooked_form(recipe)
 
     left, right = st.columns([1.55, 1], gap="large")
     with left:
@@ -1867,6 +2311,21 @@ def show_recipe_details():
             f'<div class="card"><div style="font-size:54px;text-align:center;padding:18px;">{_esc(recipe.get("emoji") or "🍽️")}</div>',
             unsafe_allow_html=True,
         )
+        base = st.session_state.selected_recipe["recipe"]
+
+        def keep_servings():
+            # The widget's own key is dropped when the page changes; cooking mode reads this copy.
+            st.session_state.servings_wanted = st.session_state.servings_input
+
+        if base.get("servings"):
+            st.session_state.servings_input = int(st.session_state.servings_wanted or base["servings"])
+            st.number_input("Servings", min_value=1, max_value=50, step=1, key="servings_input",
+                            on_change=keep_servings, help="Amounts and the pantry check update for this many people.")
+        else:
+            st.session_state.servings_input = float(st.session_state.servings_wanted or 1.0)
+            st.number_input("Scale amounts", min_value=0.25, max_value=10.0, step=0.25, key="servings_input",
+                            on_change=keep_servings,
+                            help="The recipe did not say how many it serves, so this multiplies every amount.")
         st.markdown('<div class="section-title">Ingredients</div>', unsafe_allow_html=True)
         if not ingredients:
             st.markdown("- Ingredients were not returned.")
@@ -1874,6 +2333,9 @@ def show_recipe_details():
             symbol = "✓" if ingredient in present else "!"
             amount = result["required_amounts"].get(ingredient)
             label = f"{ingredient} ({amount[0]:g} {amount[1]})" if amount else ingredient
+            short = result.get("shortfall", {}).get(ingredient)
+            if short:
+                label += f" — you need {short[0]:g} {short[1]} more"
             st.markdown(f"- {symbol} {_esc(label)}")
 
         st.markdown('<div class="section-title">Steps</div>', unsafe_allow_html=True)
@@ -1885,21 +2347,16 @@ def show_recipe_details():
         st.markdown("</div>", unsafe_allow_html=True)
 
     with right:
-        score_text = f"{result['score']}% pantry match"
-        reason = result["reason"]
         st.markdown(
             f"""
             <div class="card">
                 <div class="small-note">WHY CHEFNOVA RECOMMENDED THIS</div>
-                <div style="font-size:23px;font-weight:700;margin-top:8px;">{_esc(score_text)}</div>
-                <div class="small-note" style="margin-top:10px;">
-                    {_esc(reason)}
-                </div>
+                <div style="font-size:23px;font-weight:700;margin-top:8px;">{_esc(str(result['score']) + '% pantry match')}</div>
+                <div class="small-note" style="margin-top:10px;">{_esc(result["reason"])}</div>
             </div>
             """,
             unsafe_allow_html=True,
         )
-
         st.markdown("<br>", unsafe_allow_html=True)
         st.markdown('<div class="card">', unsafe_allow_html=True)
         st.markdown('<div class="small-note">INVENTORY CHECK</div>', unsafe_allow_html=True)
@@ -1908,18 +2365,12 @@ def show_recipe_details():
             unsafe_allow_html=True,
         )
         if missing:
-            st.markdown(
-                f'<div class="missing">! Missing: {_esc(", ".join(missing))}</div>',
-                unsafe_allow_html=True,
-            )
+            st.markdown(f'<div class="missing">! Missing: {_esc(", ".join(missing))}</div>', unsafe_allow_html=True)
             substitutions = recipe.get("substitutions") or {}
-            substitution_lines = []
-            for item in missing:
-                if item in substitutions:
-                    substitution_lines.append(f"**{_esc(item)}:** try {_esc(substitutions[item])}")
-            if substitution_lines:
+            lines = [f"**{_esc(item)}:** try {_esc(substitutions[item])}" for item in missing if item in substitutions]
+            if lines:
                 st.markdown("**Possible substitutions**")
-                for line in substitution_lines:
+                for line in lines:
                     st.markdown(f"- {line}")
         if uncertain:
             st.warning("Check amounts: " + ", ".join(uncertain))
@@ -1928,25 +2379,405 @@ def show_recipe_details():
         st.markdown("</div>", unsafe_allow_html=True)
 
         st.markdown("<br>", unsafe_allow_html=True)
-        st.markdown('<div class="card">', unsafe_allow_html=True)
-        st.markdown('<div class="small-note">AFTER COOKING</div>', unsafe_allow_html=True)
-        st.markdown('<div style="font-size:18px;font-weight:650;margin-top:8px;">How was this recipe?</div>', unsafe_allow_html=True)
-        recipe_id = recipe.get("id") or "recipe"
-        f1, f2, f3 = st.columns(3)
-        if f1.button("👍 Loved", key=f"love_{recipe_id}", use_container_width=True):
-            st.session_state.feedback[recipe_id] = "Loved"
-        if f2.button("😐 Okay", key=f"okay_{recipe_id}", use_container_width=True):
-            st.session_state.feedback[recipe_id] = "Okay"
-        if f3.button("👎 No", key=f"no_{recipe_id}", use_container_width=True):
-            st.session_state.feedback[recipe_id] = "Disliked"
-        if recipe_id in st.session_state.feedback:
-            st.caption(f"Saved feedback: {st.session_state.feedback[recipe_id]}. This can be used for future personalization.")
-        st.markdown("</div>", unsafe_allow_html=True)
-
+        show_rating_form(recipe)
         st.markdown("<br>", unsafe_allow_html=True)
-        if st.button("← Back to recommendations", use_container_width=True):
-            st.session_state.page = "Recommendations"
+        show_report_form(recipe)
+        st.markdown("<br>", unsafe_allow_html=True)
+        back_button(key="details_back")
+
+
+def show_label_checks(recipe):
+    """Disputed ingredients warn until the user says they checked the brand they buy."""
+    labels = st.session_state.get("ingredient_labels") or {}
+    acknowledged = set(st.session_state.get("acknowledged_labels") or [])
+    disputed = sorted({
+        normalize_name(name) for name in label_names(recipe)
+        if "disputed" in (labels.get(normalize_name(name)) or {}).values()
+    })
+    if not disputed:
+        return
+    with st.expander("Ingredients whose label depends on the brand"):
+        st.caption("Tick one once you have checked the product you buy. It stops warning you; nobody else is affected.")
+        for name in disputed:
+            checked = st.checkbox(f"I checked my {name}", value=name in acknowledged, key=f"ack_{name}")
+            if checked and name not in acknowledged:
+                store.acknowledge_label(st.session_state.profile, name)
+                st.rerun()
+            elif not checked and name in acknowledged:
+                store.forget_acknowledgement(st.session_state.profile, name)
+                st.rerun()
+
+
+def show_cooked_form(recipe):
+    """Take the cooked amounts out of the pantry, after the user checks them."""
+    with st.container(border=True):
+        st.markdown("**What did you use?** ChefNova takes these amounts out of your pantry.")
+        rows = deduction_rows(recipe, st.session_state.inventory)
+        if not rows:
+            st.caption("None of this recipe's ingredients are in your pantry, so nothing will be taken out.")
+            edited = pd.DataFrame(columns=["Ingredient", "In pantry", "Unit", "Use", "Note"])
+        else:
+            edited = st.data_editor(
+                pd.DataFrame(rows), hide_index=True, use_container_width=True, key="cooked_editor",
+                disabled=["Ingredient", "In pantry", "Unit", "Note"],
+                column_config={"Use": st.column_config.NumberColumn("Use", min_value=0.0, step=0.25)},
+            )
+        c1, c2 = st.columns(2)
+        if c1.button("Update pantry and log it", type="primary", use_container_width=True):
+            uses = [(row["Ingredient"], row["Unit"], float(row["Use"] or 0)) for row in edited.to_dict("records")]
+            try:
+                store.consume(st.session_state.profile, uses)
+                servings = recipe.get("servings")
+                store.record_cooked(st.session_state.profile, st.session_state.selected_recipe["recipe"],
+                                    servings=float(servings) if servings else None)
+            except SAVE_ERRORS as exc:
+                st.error(f"Nothing was changed. {describe_save_error(exc)}")
+                return
+            st.session_state.show_cooked_form = False
+            st.session_state.confirmed = False
+            st.toast("Pantry updated and recipe logged. Confirm the pantry before the next recipe.")
             st.rerun()
+        if c2.button("Cancel", use_container_width=True):
+            st.session_state.show_cooked_form = False
+            st.rerun()
+
+
+def show_rating_form(recipe):
+    title = recipe.get("title") or "Untitled recipe"
+    existing = next((r for r in st.session_state.get("user_ratings") or [] if r.recipe_key == recipe_key(title)), None)
+    with st.container(border=True):
+        st.markdown('<div class="small-note">AFTER COOKING</div>', unsafe_allow_html=True)
+        st.markdown("**How was this recipe?**")
+        options = {"loved": "👍 Loved", "okay": "😐 Okay", "disliked": "👎 No"}
+        with st.form(f"rating_{recipe_key(title)}"):
+            choice = st.radio("Rating", list(options), format_func=options.get, horizontal=True,
+                              index=list(options).index(existing.rating) if existing else 0, label_visibility="collapsed")
+            tags = st.multiselect("Anything to remember?", RATING_TAGS, default=existing.tags if existing else [])
+            if st.form_submit_button("Save rating", use_container_width=True):
+                store.rate_recipe(st.session_state.profile, title, choice, tags)
+                st.toast("Thanks. Future suggestions take this into account.")
+                st.rerun()
+        if existing:
+            st.caption(f"Your rating: {options[existing.rating]}" + (f" · {', '.join(existing.tags)}" if existing.tags else ""))
+
+
+def show_report_form(recipe):
+    with st.expander("⚑ This recipe broke my diet"):
+        st.caption("Tell us which ingredient. A reviewer checks its label, and you can stop seeing it right away.")
+        with st.form(f"report_{recipe_key(recipe.get('title'))}"):
+            ingredient = st.selectbox("Ingredient", list(dict.fromkeys(label_names(recipe))) or ["(not listed)"])
+            rule = st.selectbox("Which limit did it break?", REPORT_RULES)
+            comment = st.text_area("What is wrong? (optional)", max_chars=1000)
+            avoid_now = st.checkbox("Also avoid this ingredient for me from now on", value=True)
+            if st.form_submit_button("Send report"):
+                store.add_diet_report(st.session_state.profile, recipe.get("title") or "", ingredient, rule, comment)
+                if avoid_now and ingredient != "(not listed)":
+                    terms = parse_avoid_terms(st.session_state.avoid_pref)
+                    if ingredient not in terms:
+                        st.session_state.avoid_pref = ", ".join([*terms, ingredient])
+                        save_preference("avoid_pref")
+                st.toast("Report sent. Thank you.")
+                st.rerun()
+
+
+# ---------- Cooking mode ----------
+def timer_widget(seconds, label):
+    """A small countdown that runs in the browser, so the page does not have to rerun every second."""
+    components.html(
+        f"""
+        <div style="font-family:Inter,sans-serif;display:flex;align-items:center;gap:10px;">
+          <span style="font-size:14px;color:#555;">{html.escape(label)}</span>
+          <span id="t" style="font-size:22px;font-weight:700;color:#8d4d2d;min-width:80px;">{seconds // 60}:{seconds % 60:02d}</span>
+          <button id="go" style="border:1px solid #c9794b;background:#c9794b;color:#fff;border-radius:8px;padding:6px 12px;cursor:pointer;">Start</button>
+          <button id="reset" style="border:1px solid #c9794b;background:#fff;color:#8d4d2d;border-radius:8px;padding:6px 12px;cursor:pointer;">Reset</button>
+        </div>
+        <script>
+          const total = {int(seconds)}; let left = total, timer = null;
+          const t = document.getElementById('t'), go = document.getElementById('go');
+          const show = () => {{ t.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'); }};
+          const beep = () => {{ try {{ const a = new AudioContext(), o = a.createOscillator(); o.connect(a.destination);
+            o.frequency.value = 880; o.start(); setTimeout(() => o.stop(), 600); }} catch (e) {{}} }};
+          go.onclick = () => {{
+            if (timer) {{ clearInterval(timer); timer = null; go.textContent = 'Start'; return; }}
+            go.textContent = 'Pause';
+            timer = setInterval(() => {{ left -= 1; show();
+              if (left <= 0) {{ clearInterval(timer); timer = null; go.textContent = 'Start'; t.textContent = 'Done!'; beep(); left = total; }}
+            }}, 1000);
+          }};
+          document.getElementById('reset').onclick = () => {{ clearInterval(timer); timer = null; left = total; go.textContent = 'Start'; show(); }};
+        </script>
+        """,
+        height=52,
+    )
+
+
+def show_cook_mode():
+    recipe, result = current_recipe_view()
+    if recipe is None or not recipe.get("instructions"):
+        st.warning("Open a recipe first.")
+        back_button("Back")
+        return
+    steps = recipe["instructions"]
+    index = min(max(int(st.session_state.cook_step or 0), 0), len(steps) - 1)
+    st.markdown(f'<div class="page-title">{_esc(recipe.get("title"))}</div>', unsafe_allow_html=True)
+    st.progress((index + 1) / len(steps), text=f"Step {index + 1} of {len(steps)}")
+    with st.expander("Ingredients", expanded=index == 0):
+        for item in recipe.get("ingredients") or []:
+            amount = (recipe.get("ingredient_amounts") or {}).get(normalize_name(item))
+            st.markdown(f"- {_esc(item)}" + (f" ({amount[0]:g} {_esc(amount[1])})" if amount else ""))
+    st.markdown(f'<div class="step-card">{_esc(steps[index])}</div>', unsafe_allow_html=True)
+    for n, seconds in enumerate(step_timers(steps[index])):
+        timer_widget(seconds, f"Timer {n + 1}")
+    c1, c2, c3 = st.columns(3)
+    if c1.button("← Previous", use_container_width=True, disabled=index == 0):
+        st.session_state.cook_step = index - 1
+        st.rerun()
+    if index < len(steps) - 1:
+        if c2.button("Next step →", type="primary", use_container_width=True):
+            st.session_state.cook_step = index + 1
+            st.rerun()
+    elif c2.button("✓ Finished", type="primary", use_container_width=True):
+        st.session_state.page = "Recipe Details"
+        st.session_state.show_cooked_form = True
+        st.rerun()
+    if c3.button("Exit cooking mode", use_container_width=True):
+        st.session_state.page = "Recipe Details"
+        st.rerun()
+
+
+# ---------- Shopping list ----------
+def show_shopping_list():
+    profile = st.session_state.profile
+    st.markdown('<div class="page-title">Shopping List</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="page-subtitle">Add what recipes are missing, tick items as you shop, then move them into your pantry.</div>',
+        unsafe_allow_html=True,
+    )
+    with st.form("shopping_add", clear_on_submit=True):
+        c1, c2, c3, c4 = st.columns([2, 1, 1, 1])
+        name = c1.text_input("Item", placeholder="e.g. lemons")
+        quantity = c2.number_input("Amount", min_value=0.0, step=1.0, value=0.0, help="0 means not specified.")
+        unit = c3.text_input("Unit", placeholder="count")
+        c4.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
+        if c4.form_submit_button("Add", use_container_width=True) and name.strip():
+            try:
+                store.add_shopping_items(profile, [ShoppingItemCreate(name=name.strip(), quantity=quantity or None, unit=unit)])
+            except SAVE_ERRORS as exc:
+                st.error(describe_save_error(exc))
+
+    items = store.list_shopping(profile)
+    if not items:
+        st.info("Your shopping list is empty. Open a recipe and choose Add to shopping list, or add items above.")
+        return
+    for item in items:
+        amount = "" if item.quantity is None else f" — {item.quantity:g} {item.unit}".rstrip()
+        note = f"  ·  {item.note}" if item.note else ""
+        checked = st.checkbox(f"{item.name}{amount}{note}", value=item.checked, key=f"shop_{item.id}")
+        if checked != item.checked:
+            store.set_shopping_checked(profile, item.id, checked)
+            st.rerun()
+    checked_ids = [item.id for item in items if item.checked]
+    c1, c2, c3 = st.columns(3)
+    if c1.button(f"Move {len(checked_ids)} bought item(s) to pantry", type="primary", use_container_width=True,
+                 disabled=not checked_ids):
+        moved = store.move_checked_to_pantry(profile)
+        st.session_state.confirmed = False
+        st.toast(f"Added to pantry: {', '.join(moved)}. Check amounts and expiry on My Inventory.")
+        st.rerun()
+    if c2.button("Remove ticked items", use_container_width=True, disabled=not checked_ids):
+        store.delete_shopping_items(profile, checked_ids)
+        st.rerun()
+    text = "\n".join(
+        f"[{'x' if item.checked else ' '}] {item.name}" + ("" if item.quantity is None else f" - {item.quantity:g} {item.unit}")
+        for item in items
+    )
+    c3.download_button("Download list", text, file_name="chefnova-shopping-list.txt", use_container_width=True)
+
+
+# ---------- Saved recipes and history ----------
+def show_saved_and_history():
+    profile = st.session_state.profile
+    st.markdown('<div class="page-title">Saved & History</div>', unsafe_allow_html=True)
+    saved_tab, history_tab, ratings_tab = st.tabs(["♡ Saved", "🍳 Cooked", "★ Ratings"])
+    with saved_tab:
+        saved = store.list_saved_recipes(profile)
+        if not saved:
+            st.info("Save a recipe from its page to cook it again without asking the AI.")
+        for n, item in enumerate(saved):
+            with st.container(border=True):
+                c1, c2, c3 = st.columns([3, 1, 1])
+                c1.markdown(f"**{_esc(item.recipe.get('emoji') or '🍽️')} {_esc(item.title)}**  \n"
+                            f"<span class='small-note'>Saved {item.at[:10]} · {_esc(_time_label(item.recipe))}</span>",
+                            unsafe_allow_html=True)
+                if c2.button("Open", key=f"open_saved_{n}", use_container_width=True):
+                    st.session_state.details_return = "Saved & History"
+                    open_recipe(item.recipe)
+                    st.rerun()
+                if c3.button("Remove", key=f"unsave_{n}", use_container_width=True):
+                    store.unsave_recipe(profile, item.recipe_key)
+                    st.rerun()
+    with history_tab:
+        cooked = store.list_cooked(profile)
+        if not cooked:
+            st.info("When you choose I cooked this, the recipe is logged here.")
+        ratings = {r.recipe_key: r for r in st.session_state.get("user_ratings") or []}
+        for n, item in enumerate(cooked):
+            rating = ratings.get(item.recipe_key)
+            extra = f" · rated {rating.rating}" if rating else ""
+            c1, c2 = st.columns([4, 1])
+            c1.markdown(f"**{_esc(item.title)}**  \n<span class='small-note'>Cooked {item.at[:10]}"
+                        f"{' · ' + format(item.servings, 'g') + ' servings' if item.servings else ''}{extra}</span>",
+                        unsafe_allow_html=True)
+            if c2.button("Open", key=f"open_cooked_{n}", use_container_width=True):
+                st.session_state.details_return = "Saved & History"
+                open_recipe(item.recipe)
+                st.rerun()
+    with ratings_tab:
+        ratings = st.session_state.get("user_ratings") or []
+        if not ratings:
+            st.info("Rate a recipe after cooking it. Loved recipes are suggested first and disliked ones last.")
+        else:
+            st.dataframe(
+                pd.DataFrame([{"Recipe": r.title, "Rating": r.rating, "Notes": ", ".join(r.tags), "When": r.rated_at[:10]}
+                              for r in ratings]),
+                hide_index=True, use_container_width=True,
+            )
+
+
+# ---------- Account ----------
+def show_account():
+    profile = st.session_state.profile
+    account = store.get_account(profile)
+    st.markdown('<div class="page-title">Account</div>', unsafe_allow_html=True)
+    if notice := st.session_state.pop("account_notice", None):
+        st.info(notice)
+
+    with st.container(border=True):
+        st.markdown("**Profile**")
+        if st.user.get("is_logged_in"):
+            st.write(f"Signed in with Google as {st.user.get('email')}. Google manages your password and email.")
+        else:
+            st.write(f"Username: **{account['username']}**")
+            state = "✓ verified" if account["email_verified"] else "not verified yet"
+            st.write(f"Email: {account['email']} ({state})")
+            if not account["email_verified"]:
+                if not mailer.email_enabled():
+                    st.caption("Email is not set up on this server, so verification codes cannot be sent.")
+                else:
+                    with st.form("verify_form"):
+                        code = st.text_input("Verification code from your email")
+                        c1, c2 = st.columns(2)
+                        if c1.form_submit_button("Verify", type="primary"):
+                            try:
+                                store.verify_email(profile, code)
+                                st.session_state.account_notice = "Your email is verified."
+                            except TokenError as exc:
+                                st.session_state.account_notice = str(exc)
+                            st.rerun()
+                        if c2.form_submit_button("Send a new code"):
+                            send_verification_code(store, profile)
+                            st.rerun()
+
+    if account["has_password"]:
+        with st.container(border=True):
+            st.markdown("**Change password**")
+            with st.form("change_password_form", clear_on_submit=True):
+                current = st.text_input("Current password", type="password")
+                new = st.text_input("New password", type="password", help="At least 8 characters.")
+                again = st.text_input("Confirm new password", type="password")
+                if st.form_submit_button("Change password"):
+                    if new != again:
+                        st.error("The two new passwords do not match.")
+                    else:
+                        try:
+                            store.change_password(profile, current, new)
+                            st.success("Password changed.")
+                        except (ValueError, LoginLockedError) as exc:
+                            st.error(str(exc))
+
+    with st.container(border=True):
+        st.markdown("**Your data**")
+        st.caption("Download everything ChefNova stores about you: account, preferences, pantry, shopping list, "
+                   "saved and cooked recipes, ratings, and reports. Your password and API keys are not included.")
+        st.download_button(
+            "Download my data (JSON)",
+            json.dumps(store.export_user(profile), indent=2, ensure_ascii=False),
+            file_name=f"chefnova-{profile}.json",
+            mime="application/json",
+        )
+
+    with st.container(border=True):
+        st.markdown("**Delete account**")
+        st.caption("This permanently deletes your account and everything in it. It cannot be undone.")
+        with st.form("delete_account_form"):
+            confirm = st.text_input(f"Type your username ({account['username']}) to confirm")
+            password = st.text_input("Password", type="password") if account["has_password"] else None
+            if st.form_submit_button("Delete my account permanently"):
+                if confirm.strip().lower() != account["username"]:
+                    st.error("The username does not match, so nothing was deleted.")
+                    return
+                if account["has_password"]:
+                    try:
+                        if store.check_password(profile, password or "") is None:
+                            st.error("Wrong password, so nothing was deleted.")
+                            return
+                    except LoginLockedError as exc:
+                        st.error(str(exc))
+                        return
+                store.delete_user(profile)
+                log_out()
+                st.rerun()
+
+
+# ---------- Label review (admins) ----------
+def show_label_review():
+    if not is_admin():
+        st.warning("Only reviewers can open this page.")
+        return
+    st.markdown('<div class="page-title">Label review</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="page-subtitle">Saved labels decide every recipe that uses a name. Start with user reports, '
+        'then the most-used names. A label you save here is never overwritten by the AI.</div>',
+        unsafe_allow_html=True,
+    )
+    reports = store.list_diet_reports("open")
+    st.markdown(f"**Open reports ({len(reports)})**")
+    for report in reports:
+        c1, c2, c3 = st.columns([4, 1, 1])
+        c1.markdown(f"**{_esc(report.ingredient)}** broke *{_esc(report.rule)}* in {_esc(report.recipe_title)}  \n"
+                    f"<span class='small-note'>{report.created_at[:10]} · {_esc(report.comment)}</span>",
+                    unsafe_allow_html=True)
+        if c2.button("Review label", key=f"review_{report.id}", use_container_width=True):
+            st.session_state.review_name = report.ingredient
+        if c3.button("Resolve", key=f"resolve_{report.id}", use_container_width=True):
+            store.resolve_diet_report(report.id)
+            st.rerun()
+
+    st.markdown("**Saved labels**")
+    search = st.text_input("Search names", key="label_search")
+    rows = store.list_ingredient_labels(search)
+    if rows:
+        st.dataframe(pd.DataFrame(rows)[["name", "use_count", "source", *ALL_LABEL_FIELDS]],
+                     hide_index=True, use_container_width=True, height=280)
+    names = [row["name"] for row in rows]
+    default = st.session_state.get("review_name")
+    if default and default not in names:
+        names.insert(0, default)
+    if not names:
+        return
+    name = st.selectbox("Edit the label for", names, index=names.index(default) if default in names else 0)
+    current = store.get_ingredient_labels([name]).get(name, {})
+    with st.form("label_edit"):
+        cols = st.columns(3)
+        values = {}
+        for n, field in enumerate(ALL_LABEL_FIELDS):
+            options = list(LABEL_VALUES)
+            values[field] = cols[n % 3].selectbox(field.replace("_", " "), options,
+                                                  index=options.index(current.get(field, "disputed")))
+        if st.form_submit_button("Save as reviewed (human) label", type="primary"):
+            store.save_ingredient_labels({name: values}, source="human", model=f"reviewed by {st.session_state.profile}")
+            st.session_state.ingredient_labels = {}  # Reload labels so this session uses the new one.
+            st.success(f"Saved. Every recipe check now uses this label for {name}.")
 
 
 # ---------- Evaluation plan ----------
@@ -2024,6 +2855,16 @@ elif st.session_state.page == "Recommendations":
     show_recommendations()
 elif st.session_state.page == "Recipe Details":
     show_recipe_details()
+elif st.session_state.page == "Cook":
+    show_cook_mode()
+elif st.session_state.page == "Shopping List":
+    show_shopping_list()
+elif st.session_state.page == "Saved & History":
+    show_saved_and_history()
+elif st.session_state.page == "Account":
+    show_account()
+elif st.session_state.page == "Label review":
+    show_label_review()
 elif st.session_state.page == "Evaluation Plan":
     show_evaluation_plan()
 else:
