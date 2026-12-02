@@ -105,6 +105,18 @@ def test_summary_separates_blank_times_and_counts_safe_recipes_the_rules_hid():
     assert summary["wrongly_hidden"] == [{"scenario": "vegan dinner", "title": "Oat porridge", "tripped_by": ["Almond milk"]}]
 
 
+def test_scenario_head_to_head_counts_wins_ties_losses_and_flags_rate_limits():
+    def run(*samples):
+        return {"samples": [{"scenario": sc, "status": st, "shown": n} for sc, st, n in samples]}
+
+    base = run(("a", "ok", 2), ("a", "ok", 1), ("b", "ok", 0), ("c", "ok", 1))
+    other = run(("a", "ok", 1), ("a", "ok", 0), ("b", "ok", 3), ("c", "rate_limited", 0))
+    result = tb.scenario_head_to_head(base, other)
+    # a: 2 requests with a recipe vs 1 (win); b: 0 vs 1 (loss); c: 1 vs 0, but only because of a 429.
+    assert (result["base_wins"], result["ties"], result["base_losses"]) == (2, 0, 1)
+    assert result["scenarios"] == 3 and result["rate_limited_scenarios"] == ["c"]
+
+
 def test_fisher_exact_matches_known_values():
     # Fisher's tea-tasting table (3/4 vs 1/4): two-sided p = 34/70.
     assert tb.fisher_exact(3, 4, 1, 4) == pytest.approx(34 / 70)
@@ -126,3 +138,71 @@ def test_saved_label_replay_compares_regex_and_labels_on_the_same_recipes(monkey
     assert replay["regex_wrongly_hidden"] == 14  # the report's figure, recomputed from the saved samples
     assert replay["labels_wrongly_hidden"] == 0
     assert replay["labels_disputed_warned"] > 0 and replay["labels_unsafe_passed"] == 0
+
+
+def test_replay_counts_a_disputed_item_as_warned_only_by_its_own_warning(monkeypatch, store):
+    """Labels belong to names: "Parmesan cheese" can be disputed while plain "parmesan" is not."""
+    from validation.track_b import saved_labels as sl
+
+    def name_level_labeller(key, model, system, user, usage, timeout=60.0):
+        disputed = {"parmesan cheese", "pasta"}  # as in the live run; plain "parmesan" was labelled vegetarian
+        return json.dumps({"results": [{"ingredient": n, "non_vegetarian": "disputed" if n in disputed else "no",
+                                        "non_vegan": "no", "contains_peanut": "no"} for n in json.loads(user)]})
+
+    monkeypatch.setattr(sl, "groq_json", name_level_labeller)
+    replay = sl.part_b(store, "fake", pause=0)
+    silent = [r for r in replay["changed_or_disputed_recipes"] if r["disputed_without_warning"]]
+    # Two Groq 20B recipes list plain "parmesan". Their only warning is about pasta, so the Parmesan is silent.
+    assert replay["regex_disputed_silent"] == 14
+    assert (replay["labels_disputed_warned"], replay["labels_disputed_silent"]) == (12, 2)
+    assert [r["disputed_without_warning"] for r in silent] == [["parmesan"], ["parmesan"]]
+    assert all(r["warnings"] and all(w.lower().startswith("pasta") for w in r["warnings"]) for r in silent)
+
+
+def test_offline_replay_refuses_names_without_a_saved_label(store):
+    """Without a key, a missing label would silently fail closed and change the counts."""
+    from validation.track_b import saved_labels as sl
+
+    with pytest.raises(SystemExit, match="needs a saved label"):
+        sl.part_b(store, None, pause=0, offline=True)
+
+
+def test_cohens_kappa_matches_the_textbook_example():
+    from validation.track_b.agreement import cohens_kappa
+
+    # 50 items: both yes 20, only A yes 5, only B yes 10, both no 15 -> p_o 0.70, p_e 0.50, kappa 0.40.
+    pairs = [("1", "1")] * 20 + [("1", "0")] * 5 + [("0", "1")] * 10 + [("0", "0")] * 15
+    assert cohens_kappa(pairs) == pytest.approx(0.4)
+    assert cohens_kappa([("1", "1"), ("0", "0")]) == pytest.approx(1.0)
+    assert cohens_kappa([("0", "0")] * 5) is None  # chance agreement is total, so kappa is undefined
+
+
+def test_agreement_scores_only_items_neither_annotator_disputed():
+    from validation.track_b.agreement import agreement
+
+    gold = {"lard": {"non_vegetarian": "1", "non_vegan": "1", "contains_peanut": "0"},
+            "tofu": {"non_vegetarian": "0", "non_vegan": "0", "contains_peanut": "0"},
+            "parmesan": {"non_vegetarian": "A", "non_vegan": "1", "contains_peanut": "0"},
+            "sugar": {"non_vegetarian": "0", "non_vegan": "A", "contains_peanut": "0"}}
+    second = {"lard": {"non_vegetarian": "1", "non_vegan": "1", "contains_peanut": "0"},
+              "tofu": {"non_vegetarian": "0", "non_vegan": "1", "contains_peanut": "0"},
+              "parmesan": {"non_vegetarian": "1", "non_vegan": "1", "contains_peanut": "0"},
+              "sugar": {"non_vegetarian": "0", "non_vegan": "A", "contains_peanut": "A"}}
+    result = agreement(gold, second)
+    assert result["non_vegetarian"]["n_scored"] == 3 and result["non_vegetarian"]["disputed_by_gold_only"] == ["parmesan"]
+    assert result["non_vegan"]["disagreements"] == ["tofu"] and result["non_vegan"]["disputed_by_both"] == ["sugar"]
+    assert result["contains_peanut"]["disputed_by_second_only"] == ["sugar"]
+
+
+def test_blind_sheet_hides_every_label_and_keeps_a_fixed_order(tmp_path):
+    import csv
+
+    from validation.track_b.agreement import make_blind_sheet
+
+    first, second = tmp_path / "a.csv", tmp_path / "b.csv"
+    assert make_blind_sheet(first) == make_blind_sheet(second) == len(tb.load_gold())
+    assert first.read_text() == second.read_text()
+    rows = list(csv.DictReader(first.open()))
+    assert set(rows[0]) == {"item", "ingredient", "non_vegetarian", "non_vegan", "contains_peanut", "note"}
+    assert all(not row[c] for row in rows for c in (*tb.CONSTRAINTS, "note")), "a label leaked into the blind sheet"
+    assert [row["ingredient"] for row in rows] != [row["ingredient"] for row in tb.load_gold()], "not shuffled"

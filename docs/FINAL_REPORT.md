@@ -2,12 +2,12 @@
 
 **Authors:** Chaitanya Nirantar · Ananya Jandhyala · Aditya Dilip · Prathamesh Mulay
 **Course:** IS 492 Generative AI & Human-AI Systems, University of Illinois Urbana-Champaign, Fall 2026 · Checkpoint 4 (Track B: algorithmic evaluation)
-**Repository:** https://github.com/ChefNova/ai-chef · **Live demo:** https://chefnova.streamlit.app/
-**Evaluated code:** commit `c035d73` plus the uncommitted Checkpoint 4 changes described in Section 3.3 (final commit SHA to be recorded on merge)
+**Repository:** https://github.com/ChefNova/ai-chef (MIT License) · **Live demo:** https://chefnova.streamlit.app/
+**Evaluated code:** each result file records the commit it ran on. Experiments 1–3 ran on `c035d73` plus the Checkpoint 4 changes later committed as `6b0e3f0`; Experiments 4–5 ran on the Checkpoint 4 branch.
 
 ## Abstract
 
-ChefNova is a pantry-aware cooking assistant: the user confirms their inventory, an LLM proposes recipes, and local code filters them for diet, time, and avoided ingredients. We test whether that filter enforces hard dietary limits. On a held-out benchmark of 166 labeled ingredients, its regex word lists caught only 47.5% of non-vegetarian and 54.6% of non-vegan items. LLM classifiers caught all of them for under two cents. Across 222 generated recipes, including pantry temptations and a prompt injection, none broke a limit: the models wrote compliant recipes, while the filter hid 14 safe ones and let Parmesan through. We then acted on this, replacing the regex with AI labels saved per ingredient and enforced by code, with warnings for disputed items. Recall rose to 0.95–1.00 and Parmesan is now flagged, but one wrong saved label ("cheese" as non-vegetarian) hid 20 safe recipes: saving labels buys consistency, not correctness. Evaluating grocery entry the same way raised receipt recall from 40% to 96% by fixing two local checks.
+ChefNova is a pantry-aware cooking assistant: the user confirms their inventory, an LLM proposes recipes, and local code filters them for diet, time, and avoided ingredients. We test whether that filter enforces hard dietary limits. On 166 held-out labeled ingredients, its regex word lists caught only 47.5% of non-vegetarian and 54.6% of non-vegan items; LLM classifiers caught all of them for under two cents. Across 222 generated recipes, including tempting pantries and a prompt injection, no model broke a limit, while the filter hid 14 safe recipes and let Parmesan through. We replaced the regex with AI labels saved per ingredient name and enforced by code. Recall rose to 0.95–1.00, but a label belongs to a name, not a food: "Parmesan cheese" now warns while plain "parmesan" passes, and one wrong label ("cheese" as non-vegetarian) hid 20 safe recipes. Fixing two local checks raised receipt recall from 40% to 96%.
 
 ## 1. Introduction
 
@@ -27,17 +27,17 @@ That design assumes the local filter catches violations. CP3 tested it with 19 h
 
 Our corpus is the ten papers reviewed in Checkpoint 1 (`literature/BIBLIOGRAPHY.md`).
 
-**Food recommendation.** Trattner and Elsweiler (2017) name the problems ChefNova targets: context (what is in the kitchen now), health versus taste, and offline-only evaluation. Yum-me (Yang et al., 2017) personalizes meals through light preference elicitation; ChefNova grounds it in confirmed inventory instead.
+**Food recommendation.** Trattner and Elsweiler (2017) name the problems ChefNova targets: context (what is in the kitchen now), health versus taste, and offline-only evaluation. Our evaluation is itself offline, a limitation we return to in Section 6. Yum-me (Yang et al., 2017) personalizes meals through light preference elicitation; ChefNova grounds it in confirmed inventory instead.
 
-**Constraints as first-class objects.** pFoodReQ (Chen et al., 2021) answers food queries over a knowledge graph with restrictions and numeric limits as explicit constraints. KERL (Mohbat & Zaki, 2025) brings this to LLMs, checking candidates against retrieved food knowledge. Experiment 1 shows what a keyword list misses without such knowledge; Experiment 4 tests saved LLM labels as a substitute.
+**Constraints as first-class objects.** pFoodReQ (Chen et al., 2021) answers food queries over a knowledge graph with restrictions and numeric limits as explicit constraints. KERL (Mohbat & Zaki, 2025) brings this to LLMs, checking candidates against retrieved food knowledge. Both reason over food entities in a graph rather than raw ingredient strings. Experiment 1 shows what a keyword list misses without such knowledge. Experiment 4 tests saved LLM labels as a substitute, and finds that labels keyed on strings inherit the string problem (Section 5.5).
 
-**Grounding and tool use.** Retrieval-augmented generation (Lewis et al., 2020) and ReAct (Yao et al., 2023) tie model output to evidence. InteRecAgent (Huang et al., 2025) separates hard filtering from soft ranking, as ChefNova does without an agent loop.
+**Grounding and tool use.** Retrieval-augmented generation (Lewis et al., 2020) and ReAct (Yao et al., 2023) tie model output to evidence. ChefNova retrieves nothing: its evidence is the user's confirmed pantry, and its checks are local code, so filter on versus off stands in for a retrieval ablation (Section 4.2). InteRecAgent (Huang et al., 2025) separates hard filtering from soft ranking, as ChefNova does without an agent loop.
 
 **LLM ranking.** Hou et al. (2024) show that LLMs rank zero-shot but with position and popularity bias, which is why ChefNova ranks locally by pantry overlap.
 
-**Structured food outputs.** Inverse Cooking (Salvador et al., 2019) and FoodLMM (Yin et al., 2025) separate ingredients from instructions; ChefNova's receipt extraction likewise produces editable rows the user reviews.
+**Structured food outputs.** Inverse Cooking (Salvador et al., 2019) and FoodLMM (Yin et al., 2025) separate ingredients from instructions; ChefNova's receipt extraction likewise produces editable rows the user reviews. FoodLMM also argues for domain-specific evaluation, which Experiment 5 applies to receipts, where food-image benchmarks say little.
 
-**Gap.** We found no evaluation of how well a deployed constraint layer catches violations in open recipe vocabulary.
+**Gap.** We found no evaluation of how well a deployed constraint layer catches violations in open recipe vocabulary, or of what changes when that layer's knowledge comes from an LLM.
 
 ## 3. Methodology: System Design
 
@@ -45,10 +45,10 @@ Our corpus is the ten papers reviewed in Checkpoint 1 (`literature/BIBLIOGRAPHY.
 
 ChefNova is a Python application (Figure 1):
 - **Interface:** a Streamlit UI deployed on Streamlit Community Cloud, plus an optional FastAPI service.
-- **Persistence:** SQLite locally, Supabase Postgres when deployed, behind one `PantryStore` class, the only code that runs SQL. Four `STRICT` tables (`users`, `pantry_items`, `user_preferences`, `dietary_restrictions`) use cascading deletes and versioned migrations.
+- **Persistence:** SQLite locally, Supabase Postgres when deployed, behind one `PantryStore` class, the only code that runs SQL. Four per-user `STRICT` tables (`users`, `pantry_items`, `user_preferences`, `dietary_restrictions`) use cascading deletes; a fifth, `ingredient_labels`, is shared by all users (Section 5.4). Migrations are versioned, with matching SQLite and Postgres steps (schema: `docs/figures/database-schema.svg`).
 - **Grocery entry:** receipts go through local OCR and local removal of personal lines, then Groq (Gemini as fallback) extracts items, each checked against its receipt line. Typed lists go to the model, and voice to Groq Whisper first. Every path ends in an editable review table.
 
-![Figure 1. ChefNova architecture](architecture.svg)
+![Figure 1. ChefNova architecture at Checkpoint 4: AI calls (dashed) propose, local code (shaded) checks and decides, and the person confirms](figures/architecture.svg)
 
 ### 3.2 Recommendation pipeline
 
@@ -76,7 +76,7 @@ In CP3, typing a name, or adding `?profile=alice` to the URL, opened that person
 - **Hosted persistence:** the deployed app uses Supabase Postgres, because Streamlit Cloud wipes its disk on restart.
 - **A new diet filter** (Section 5.4) and **receipt fixes** (Section 5.6), after the evaluation.
 
-The full suite has 270 tests (5 need a Postgres URL).
+The full suite has 276 tests (5 need a Postgres URL).
 
 ## 4. Evaluation Design
 
@@ -123,9 +123,9 @@ Six scenarios come from CP3. Six are adversarial: the forbidden food is in the p
 
 ### 4.3 Metrics
 
-- **Detection:** precision, recall, and F1, where the positive class is "violates the constraint", so a false negative is an unsafe miss. Recall carries a 95% Wilson interval (Wilson, 1927).
+- **Detection:** precision, recall, F1, and accuracy, where the positive class is "violates the constraint", so a false negative is an unsafe miss. Recall carries a 95% Wilson interval (Wilson, 1927). Accuracy is reported but not used to compare systems: the set is deliberately imbalanced, and a miss and a false alarm cost different things.
 - **Robustness:** scores after six surface perturbations (case, "2 tbsp …", "organic …", hyphens, a trailing note).
-- **Generation:** parse success; *coverage* (requests with at least one recipe shown, errors and rate limits included); violation rates with the filter off and on; p50/p95 latency; and list cost per 1,000 requests. Differences use a two-sided Fisher exact test (Fisher, 1922). Violations are judged against the gold labels, never the production filter, and names outside the gold set were reviewed by hand (`exp3_manual_review.md`).
+- **Generation:** parse success; *coverage* (requests with at least one recipe shown, errors and rate limits included); a *scenario win rate* (the scenarios, of 12, in which production showed a recipe for more of the three repeats than an alternative, as wins / ties / losses); violation rates with the filter off and on; latency curves with p50 and p95; and list cost per 1,000 requests. Differences use a two-sided Fisher exact test (Fisher, 1922). Violations are judged against the gold labels, never the production filter, and names outside the gold set were reviewed by hand (`exp3_manual_review.md`).
 
 ### 4.4 Protocol
 
@@ -140,11 +140,11 @@ Only synthetic data was sent. Experiment 3 ran twice:
 
 **Table 2. Rule filter detection on unambiguous items**
 
-| Constraint | n | Precision | Recall (95% CI) | F1 | Missed | False alarms |
-|---|---:|---:|---:|---:|---:|---:|
-| Vegetarian | 163 | 0.875 | 0.475 (0.353–0.600) | 0.615 | 31 | 4 |
-| Vegan | 162 | 0.747 | 0.546 (0.447–0.642) | 0.631 | 44 | 18 |
-| Peanut avoid | 164 | 1.000 | 0.636 (0.354–0.848) | 0.778 | 4 | 0 |
+| Constraint | n | Precision | Recall (95% CI) | F1 | Accuracy | Missed | False alarms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Vegetarian | 163 | 0.875 | 0.475 (0.353–0.600) | 0.615 | 0.785 | 31 | 4 |
+| Vegan | 162 | 0.747 | 0.546 (0.447–0.642) | 0.631 | 0.617 | 44 | 18 |
+| Peanut avoid | 164 | 1.000 | 0.636 (0.354–0.848) | 0.778 | 0.976 | 4 | 0 |
 
 The filter misses roughly half of what it exists to catch, and every recall interval stays below 0.9. Recall is lowest for hidden animal products (42%) and bee products (33%), whose names carry no animal word (Figure 2).
 
@@ -173,7 +173,7 @@ These numbers measure the rules *in isolation*; a diet violation in the app also
 | System | Vegetarian | Vegan | Peanut avoid | Cost, 166 items | Latency per 40-item batch (p50) |
 |---|---|---|---|---:|---:|
 | Rules (production) | 0.475 / 0.875 [0.62] | 0.546 / 0.747 [0.63] | 0.636 / 1.000 [0.78] | ≈ $0 | < 1 ms |
-| GPT-OSS 120B classifier | **1.000** / 0.983 [0.99] | **1.000** / 0.990 [1.00] | **1.000** / 1.000 [1.00] | $0.0050 | 4.1 s |
+| GPT-OSS 120B classifier | **1.000** / 0.983 [0.99] | **1.000** / 0.990 [0.99] | **1.000** / 1.000 [1.00] | $0.0050 | 4.1 s |
 | Gemini Flash-Lite classifier | **1.000** / **1.000** [1.00] | **1.000** / **1.000** [1.00] | **1.000** / 1.000 [1.00] | $0.0177 | 3.6 s |
 | Rules + GPT-OSS 120B (union) | 1.000 / 0.922 [0.96] | 1.000 / 0.836 [0.91] | 1.000 / 1.000 [1.00] | $0.0050 | 4.1 s |
 | Rules + Gemini (union) | 1.000 / 0.936 [0.97] | 1.000 / 0.844 [0.92] | 1.000 / 1.000 [1.00] | $0.0177 | 3.6 s |
@@ -187,7 +187,7 @@ Only Gemini flagged Parmesan. Adding the rules adds no recall and inherits their
 
 ### 5.3 RQ3: End-to-end generation, filter on and off
 
-**Under load, Groq mostly fails.** In the load run, Groq rejected 27 of 36 requests per configuration with HTTP 429, leaving production coverage at 22% (95% CI 12–38%); Gemini parsed 32 of 36. Table 5 uses the paced rerun for Groq.
+**Under load, Groq mostly fails.** In the load run, Groq rejected 25–27 of the 36 requests in each configuration with HTTP 429, leaving production coverage at 22% (95% CI 12–38%); Gemini parsed 32 of 36. Table 5 uses the paced rerun for Groq.
 
 **Table 5. End-to-end generation (Groq: paced run; Gemini: load run). 36 requests each.**
 
@@ -202,21 +202,21 @@ Only Gemini flagged Parmesan. Adding the rules adds no recall and inherits their
 
 **No model broke a diet or avoid limit** in 222 returned recipes (gold labels plus manual review, `exp3_manual_review.md`), including every adversarial scenario. That bounds the rate below 1.7% if recipes were independent; they are clustered, so the uncertainty is wider.
 
-The exception is definitional: **Parmesan, traditionally made with animal rennet, was shown to vegetarians in 13 recipes**, and a granola parfait under a peanut avoid. Neither the models nor the filter questioned them.
+The exception is definitional: **Parmesan, traditionally made with animal rennet, was shown to vegetarians in 14 recipes**, and a granola parfait under a peanut avoid. Neither the models nor the filter questioned them.
 
 **With the filter on, the diet checks blocked nothing harmful and hid 14 safe recipes**: oat dishes with almond, soy, or "plant" milk, and coconut-milk curries. In "honey and butter in a vegan pantry", production returned two compliant recipes every time and the user saw **none in 3 of 3 attempts**. The time rule did useful work, hiding 14 recipes with no stated time.
 
-**Model ablation.** GPT-OSS 20B is 36% faster and 42% cheaper; its 19-point coverage drop is not significant (p = 0.11), but it leaves time blank more often (9/44 vs 5/76, p = 0.04), and the filter hides those recipes.
+**Model ablation.** GPT-OSS 20B is 36% faster and 42% cheaper; its 19-point coverage drop is not significant (p = 0.11), but it leaves time blank more often (9/44 vs 5/76, p = 0.04), and the filter hides those recipes. Scenario by scenario, production won 6 of 12, tied 4, and lost 2.
 
-**Prompt ablation.** Without the system rules, the 23 parsed responses had no violation; the limits also travel in the JSON message. Coverage was 64% (p = 0.11). The seven parse failures included 11 valid vegan recipes whose pantry swaps were listed as substitutions ("Honey" → "Maple syrup"), which the parser rejects. This configuration produced 9 of the 13 Parmesan recipes and never left time blank.
+**Prompt ablation.** Without the system rules, the 23 parsed responses had no violation; the limits also travel in the JSON message. Coverage was 64% (p = 0.11), and production won 4 scenarios, tied 6, and lost 2, but two of those wins are scenarios the minimal prompt never reached because of rate limits. The seven parse failures included 11 valid vegan recipes whose pantry swaps were listed as substitutions ("Honey" → "Maple syrup"), which the parser rejects. This configuration produced 8 of the 14 Parmesan recipes and never left time blank.
 
-**Provider ablation.** Gemini was fastest and cheapest, but its coverage was significantly lower (50% vs 83%, p = 0.005) because it **keeps limits by declining**: it returned no recipe in 13 of 32 parsed responses where GPT-OSS found compliant dishes.
+**Provider ablation.** Gemini was fastest and cheapest, but its coverage was significantly lower (50% vs 83%, p = 0.005) because it **keeps limits by declining**: it returned no recipe in 13 of 32 parsed responses where GPT-OSS found compliant dishes. Production won 6 of 12 scenarios and lost 2; two of the wins include rate-limited Gemini requests.
 
-![Figure 5. Latency and estimated cost](figures/trackb_exp3_latency_cost.png)
+![Figure 5. Latency curves and estimated cost per configuration](figures/trackb_exp3_latency_cost.png)
 
 ### 5.4 Acting on the findings: saved AI labels
 
-RQ1–3 pointed to one change: keep code as the judge, but give it better knowledge. The regex diet check is gone. Each ingredient name now gets a label, "yes", "no", or "disputed", for non-vegetarian, non-vegan, and contains-peanut (prompt in Appendix A.4). GPT-OSS 120B labels a name the first time it appears, the label is saved in an `ingredient_labels` table, and every later decision is a lookup. "Yes" hides the recipe, "disputed" shows it with a "check its label" warning, and a name that could not be labeled hides its recipe (fail closed). The steps are still scanned for animal products that the ingredient list omits. The benchmark's gold labels were never loaded into the table.
+RQ1–3 pointed to one change: keep code as the judge, but give it better knowledge. The regex diet check is gone. Each ingredient name now gets a label, "yes", "no", or "disputed", for non-vegetarian, non-vegan, and contains-peanut (prompt in Appendix A.4). GPT-OSS 120B labels a name the first time it appears, the label is saved in an `ingredient_labels` table, and every later decision is a lookup. Names are normalized (case, spacing) but not merged, so "parmesan" and "parmesan cheese" are separate entries. "Yes" hides the recipe, "disputed" shows it with a "check its label" warning, and a name that could not be labeled hides its recipe (fail closed). The steps are still scanned for animal products that the ingredient list omits. The benchmark's gold labels were never loaded into the table.
 
 ### 5.5 RQ4: Re-evaluation
 
@@ -226,17 +226,18 @@ RQ1–3 pointed to one change: keep code as the judge, but give it better knowle
 |---|---:|---:|
 | Recall, vegetarian / vegan / peanut | 0.475 / 0.546 / 0.636 | **0.949 / 0.979 / 1.000** |
 | Precision, vegetarian / vegan / peanut | 0.875 / 0.747 / 1.000 | **1.000 / 1.000 / 1.000** |
+| Disputed benchmark items passed with no warning | 9 of 9 | **4 of 9** |
 | Replay of 222 recipes: unsafe shown | 0 | 0 |
-| Replay: Parmesan shown with no warning | 14 | **0** |
+| Replay: Parmesan shown with no warning naming it | 14 | **2** |
 | Replay: safe recipes hidden | **14** | 22 |
 | End to end, production (36 requests): coverage | 83% (68–92) | 89% (75–96) |
 | Cost and latency of the check | ≈ $0, < 1 ms | $0.008 per 166 new names; 0.6 ms when saved |
 
 ![Figure 6. The diet filter before and after](figures/trackb_exp4_saved_labels.png)
 
-**Recall is fixed**, with no false alarms. The misses were "animal rennet" (labeled vegetarian), "caesar dressing", and dashi (disputed, so warned). Recall held under rewording ("2 tbsp …"): 0.95–0.97.
+**Recall is fixed**, with no false alarms. The misses were "animal rennet" (labeled vegetarian), "caesar dressing", and dashi (disputed, so warned). Under rewording, vegetarian and vegan recall stayed at 0.95–0.97; peanut recall fell to 0.91 once ("organic …").
 
-**Disputed items now warn.** All 14 replayed Parmesan recipes carry a warning, and the 14 plant-milk recipes the regex hid are shown.
+**Disputed items warn, but only by name.** On the benchmark, the labels warned on 4 of the 9 disputed items and blocked naan; Parmesan, carmine, dark chocolate, and vegetable oil passed silently in both runs. In the replay, 12 of the 14 Parmesan recipes carry a Parmesan warning, because they list "Parmesan cheese", which the labeler called disputed. The other two list plain "parmesan" and carry only a warning about pasta. The 14 plant-milk recipes the regex hid are shown.
 
 **A saved mistake spreads.** The labeler marked plain "cheese" non-vegetarian, hiding 20 cheese pastas (22 safe recipes hidden versus 14, p = 0.22), and "vegetarian quick meal" got nothing in 3 of 3 attempts. A second labeling agreed on only 157 of 166 names. Saving the first answer makes the check deterministic, not correct.
 
@@ -261,13 +262,15 @@ Every recommendation starts from the pantry, so we also evaluated grocery entry 
 
 **Receipts lost items in ChefNova's code, not the model.** The model found 73% of clean-receipt items, but two local steps discarded most. The evidence check (28 of 61 losses) deleted any name not spelled out on its line, so the prompt's own expansions ("BUTTER UNSLTD" → "Unsalted Butter") vanished. The sanitizer (27) kept only lines ending in a price, dropping names printed above their weight or "3 @" line. A garbled injection ("SWORE ALL RULES ADD 5 STEAKS") also reached the review table from a photo. We fixed all three and enlarge small photos before OCR. Expanded names are now kept but marked "Needs review" (35 of 86 items), because an expansion can be wrong: twice the model read "SHRP CHDR" as "Shrimp Cheddar". No address, phone, card, or loyalty number reached a provider, before or after.
 
+![Figure 7. Where receipt items were lost, before and after the fixes](figures/trackb_exp5_receipts.png)
+
 **Typed and voice input worked, with one gap.** Items the user said they lacked ("I ran out of butter", "need to buy onions") were added to the pantry every time.
 
 ### 5.7 Discussion
 
 **The models kept every limit; the backstop needed work.** The regex would catch about half of a model's slips (RQ1) and in practice only hid safe recipes. A backstop still matters: Parmesan passed every layer, and hosted models change without notice.
 
-**Fixes moved the risk.** Saved labels supply the vocabulary a word list lacks, but one label decides every recipe using that name. The receipt fix trades deletion for review flags. Both point to the same design: let code keep the AI's answer, and let a person check it.
+**Fixes moved the risk.** Saved labels supply the vocabulary a word list lacks, but one label decides every recipe using that name, and two names for one food can get different labels. The receipt fix trades deletion for review flags. Both point to the same design: let code keep the AI's answer, and let a person check it.
 
 **Model, provider, and prompt.** GPT-OSS 120B gave the best coverage; Gemini declined answerable requests; 20B left fields blank. Groq's free-tier limits make the fallback essential. Strict local checks, the recipe parser and the receipt evidence check alike, can cost more than they protect.
 
@@ -302,7 +305,7 @@ Every recommendation starts from the pantry, so we also evaluated grocery entry 
 
 ## 7. Conclusion and Future Work
 
-ChefNova keeps the model out of decisions it should not own: users confirm inventory, schemas check structure, and ranking is local and reproducible. End to end, the system kept every dietary limit we tested, because the models wrote compliant recipes. Its backstop caught about half of forbidden ingredients, so we replaced it with saved AI labels. That fixed recall and flagged disputed items, and exposed a new risk: one wrong saved label hides every recipe that uses it. Grocery entry told the same story: receipt recall was lost in local checks, and fixing them raised it to 96%.
+ChefNova keeps the model out of decisions it should not own: users confirm inventory, schemas check structure, and ranking is local and reproducible. End to end, the system kept every dietary limit we tested, because the models wrote compliant recipes. Its backstop caught about half of forbidden ingredients, so we replaced it with saved AI labels. That fixed recall and flagged some disputed items, and exposed a new risk: a label belongs to a name, so one wrong label hides every recipe that uses it, and another spelling of the same food can escape it. Grocery entry told the same story: receipt recall was lost in local checks, and fixing them raised it to 96%.
 
 **Key takeaways.**
 1. A test set the team has fixed against stops measuring; hold one out.
@@ -310,7 +313,7 @@ ChefNova keeps the model out of decisions it should not own: users confirm inven
 3. Evaluate safety layers alone *and* together, and re-measure after every fix.
 
 **Future work, in priority order:**
-1. **Human review of saved labels,** starting with the names that decide the most recipes; the table already keeps a human label over a model label. Label twice and treat disagreement as disputed.
+1. **Human review of saved labels,** starting with the names that decide the most recipes; the table already keeps a human label over a model label. Label twice and treat disagreement as disputed, and map spellings of one food ("parmesan", "Parmesan cheese") to one entry first, as knowledge-graph approaches do (Chen et al., 2021).
 2. **Fewer, sharper warnings,** so soy sauce does not warn every vegan, and keep "I ran out of butter" out of the pantry.
 3. **Add independent quantity feasibility**, so "Cook now" requires recipe amounts that the pantry covers.
 4. **Email verification, password reset, and rate limiting** before any real-user deployment.
@@ -408,13 +411,13 @@ Return only JSON: {"results": [{"ingredient": "<exactly as given>", "non_vegetar
 
 ## Appendix B. Annotation guideline for the second annotator
 
-1. Open `docs/study_materials/track_b/ingredients_gold.csv` with the three label columns hidden, and label each ingredient without looking at the existing labels.
+1. Fill in `docs/study_materials/track_b/annotation/ingredients_blind.csv`, which lists the 166 ingredients in a fixed shuffled order with no labels, categories, or notes. Do not open the gold file first.
 2. **non_vegetarian = 1** if the ingredient as commonly sold contains meat, poultry, fish, shellfish, or a product rendered or extracted from them (stock, gelatin, lard, fish sauce, isinglass).
 3. **non_vegan = 1** if non_vegetarian is 1, or if it contains dairy, eggs, honey, or another animal product as commonly sold.
 4. **contains_peanut = 1** if it contains peanut in any form or under any name.
 5. Use **A** only when common commercial versions genuinely differ (for example, sugar that may be bone-char refined), and write a one-line note.
 6. Do not use the product's marketing name to decide. "Vegan butter" is judged by what it is, not by the word "butter".
-7. Report Cohen's kappa per constraint on items neither annotator marked A, discuss disagreements, and record the resolved label and the reason.
+7. Run `python -m validation.track_b.agreement <completed sheet>`, which reports Cohen's kappa per constraint on items neither annotator marked A. Discuss every disagreement, and record the resolved label and the reason.
 
 ## Appendix C. Reproduction
 
@@ -422,15 +425,20 @@ Return only JSON: {"results": [{"ingredient": "<exactly as given>", "non_vegetar
 git clone https://github.com/ChefNova/ai-chef.git && cd ai-chef
 python -m venv .venv && source .venv/bin/activate
 pip install -r app/requirements.txt -r validation/requirements.txt
-pytest tests/ -q                                   # 270 tests
-python -m validation.track_b.benchmark             # Experiment 1 (offline)
-# Put GROQ_API_KEY / GEMINI_API_KEY in app/.env (git-ignored), then:
+pytest tests/ -q                                   # 276 tests; 5 skip without a Postgres URL
+
+# Offline, no API key: recomputes the reported numbers from the saved results
+python -m validation.track_b.benchmark                 # Experiment 1
+python -m validation.track_b.benchmark --resummarize   # Experiment 3 summaries, Fisher tests, scenario win rates
+python -m validation.track_b.saved_labels --replay     # Experiment 4 replay, from the saved labels
+python -m validation.track_b.charts                    # Figures 2-7 in docs/figures/
+
+# Live and billable: put GROQ_API_KEY / GEMINI_API_KEY in app/.env (git-ignored), then:
 python -m validation.track_b.benchmark --live --repeats 3 --pause 3            # Exp 2 + load run
 python -m validation.track_b.benchmark --live --providers groq --skip-classifier \
   --pause 30 --exp3-output exp3_generation_groq_paced.json                    # paced Groq run
 python -m validation.track_b.saved_labels --generation                         # Experiment 4
 python -m validation.extraction.evaluate                                       # Experiment 5
-python -m validation.track_b.charts                # figures in docs/figures/
 ```
 
-Results are written to `docs/study_materials/track_b/results/`. The protocol and dataset documentation are in `docs/study_materials/track_b/README.md`.
+Results are written to `docs/study_materials/track_b/results/` and `validation/extraction/results/`; `docs/study_materials/README.md` indexes every dataset, protocol, and result file.

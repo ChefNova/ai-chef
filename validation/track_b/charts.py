@@ -1,6 +1,7 @@
-"""Figures for the Track B results. Run after benchmark.py: python -m validation.track_b.charts
+"""Figures for the Track B results (Experiments 1-5). Run after benchmark.py: python -m validation.track_b.charts
 
 Draws only the experiments whose result files exist, so it works before and after the live run.
+Needs no API key: every figure is drawn from the saved result files.
 """
 import json
 from pathlib import Path
@@ -12,6 +13,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 RESULTS = ROOT / "docs/study_materials/track_b/results"
+EXTRACTION = ROOT / "validation/extraction/results"
 FIGURES = ROOT / "docs/figures"
 
 # Validated reference palette (dataviz skill), light mode; first three slots pass all-pairs CVD checks.
@@ -135,24 +137,108 @@ def fig_generation(runs):
         ax.grid(axis="y", visible=False)
     save(fig, "trackb_exp3_generation.png")
 
-    xs = range(len(runs))
-    flat = [n.replace("\n", " ") for n in names]
-    fig, axes = plt.subplots(1, 2, figsize=(10, 3.4))
-    p50 = [r["latency_ok"]["p50_ms"] / 1000 for r in runs]
-    p95 = [r["latency_ok"]["p95_ms"] / 1000 for r in runs]
-    b1 = axes[0].bar([x - 0.2 for x in xs], p50, 0.37, color=SERIES[0], label="p50")
-    b2 = axes[0].bar([x + 0.2 for x in xs], p95, 0.37, color=SERIES[1], label="p95")
-    label_bars(axes[0], b1, "{:.1f}")
-    label_bars(axes[0], b2, "{:.1f}")
-    axes[0].set_title("Latency of successful requests (seconds)", fontsize=10, loc="left")
-    axes[0].legend(frameon=False, fontsize=8)
-    bars = axes[1].bar(list(xs), [r["cost_per_1000_requests_usd"] for r in runs], color=SERIES[0], width=0.6)
-    label_bars(axes[1], bars, "${:.2f}")
-    axes[1].set_title("Estimated list cost per 1,000 requests (USD)", fontsize=10, loc="left")
-    for ax in axes:
-        ax.set_xticks(list(xs), [n.replace(" + ", "\n+ ") for n in flat], fontsize=7)
-        ax.grid(axis="x", visible=False)
+
+SHORT_NAMES = {"Groq 120B + full prompt (production)": "GPT-OSS 120B, full prompt (production)",
+               "Groq 20B + full prompt": "GPT-OSS 20B, full prompt",
+               "Groq 120B + minimal prompt": "GPT-OSS 120B, minimal prompt",
+               "Gemini Flash-Lite + full prompt": "Gemini Flash-Lite, full prompt"}
+CONTEXT = "#c9c7c2"  # de-emphasis gray: the other configurations, or a minor category
+
+
+def fig_latency_cost(runs):
+    """Latency curves, one panel per configuration with the others in gray, and list cost per 1,000 requests.
+
+    Four hues cannot all be told apart where curves cross, so each panel emphasises one configuration instead.
+    The curves use the same successful requests and nearest-rank p95 as the summaries in the result files.
+    """
+    if not runs:
+        return
+    curves = [sorted(s["latency_ms"] / 1000 for s in r["samples"] if s["status"] == "ok") for r in runs]
+    xmax = max(max(c) for c in curves) * 1.05
+
+    def steps(values):
+        return [0, *values, xmax], [0, *[(i + 1) / len(values) for i in range(len(values))], 1]
+
+    fig = plt.figure(figsize=(10, 4.8))
+    grid = fig.add_gridspec(2, 3, width_ratios=[1, 1, 1.1], wspace=0.3, hspace=0.85, top=0.82)
+    for i, (run, values) in enumerate(zip(runs, curves)):
+        ax = fig.add_subplot(grid[i // 2, i % 2])
+        for j, other in enumerate(curves):
+            if j != i:
+                ax.step(*steps(other), where="post", color=CONTEXT, lw=1.1)
+        ax.step(*steps(values), where="post", color=SERIES[0], lw=2)
+        p50, p95 = run["latency_ok"]["p50_ms"] / 1000, run["latency_ok"]["p95_ms"] / 1000
+        ax.plot([p50, p95], [0.5, 0.95], "o", ms=6, color=SERIES[0], mec=SURFACE, mew=1.5, zorder=3)
+        for x, y, name in ((p50, 0.5, "p50"), (p95, 0.95, "p95")):
+            ax.annotate(f"{name} {x:.1f} s", (x, y), xytext=(6, -2), textcoords="offset points",
+                        fontsize=7.5, color=INK_2, va="top")
+        name = SHORT_NAMES.get(run["config"], run["config"])
+        note = "production, " if "(production)" in name else ""
+        ax.set_title(f"{name.replace(' (production)', '')}\n{note}n = {len(values)} successful requests",
+                     fontsize=8.5, loc="left", linespacing=1.4)
+        ax.set_xlim(0, xmax)
+        ax.set_ylim(0, 1.04)
+        ax.set_yticks([0, 0.5, 1])
+        ax.yaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1.0))
+        ax.tick_params(labelsize=8)
+        if i % 2:
+            ax.tick_params(labelleft=False)
+        if i // 2:
+            ax.set_xlabel("Seconds per successful request", fontsize=8)
+    fig.text(0.01, 0.97, "Latency curves: share of successful requests finished within x seconds",
+             fontsize=10.5, ha="left", va="top")
+
+    cost_ax = fig.add_subplot(grid[:, 2])
+    ys = list(range(len(runs)))[::-1]
+    costs = [r["cost_per_1000_requests_usd"] for r in runs]
+    cost_ax.barh(ys, costs, height=0.42, color=SERIES[0])
+    for y, run, value in zip(ys, runs, costs):
+        cost_ax.annotate(SHORT_NAMES.get(run["config"], run["config"]).replace(" (production)", ""), (0, y + 0.27),
+                         fontsize=7.5, color=INK, va="bottom")
+        cost_ax.annotate(f"${value:.2f}", (value, y), xytext=(4, 0), textcoords="offset points",
+                         va="center", fontsize=8, color=INK_2)
+    cost_ax.set_xlim(0, max(costs) * 1.3)
+    cost_ax.set_ylim(-0.5, len(runs) - 0.2)
+    cost_ax.set_yticks([])
+    cost_ax.grid(axis="y", visible=False)
+    cost_ax.tick_params(labelsize=8)
+    cost_ax.set_title("Estimated list cost per 1,000 requests (USD)", fontsize=9, loc="left")
     save(fig, "trackb_exp3_latency_cost.png")
+
+
+def fig_extraction(before, after):
+    """Experiment 5: where each receipt item ended up, before and after the two local fixes."""
+    from collections import Counter
+
+    stages = [("Reached the review table", SERIES[0], "white"), ("Dropped by the line sanitizer", SERIES[1], "white"),
+              ("Dropped by the evidence check", SERIES[2], "white"), ("Lost in OCR or missed by the model", CONTEXT, INK)]
+    rows = []
+    for condition, name in (("clean", "Clean receipt"), ("photo", "Phone photo")):
+        for when, data in (("before the fixes", before), ("after the fixes", after)):
+            receipts = [r for r in data["receipts"] if r["condition"] == condition]
+            lost = Counter(stage for r in receipts for stage in r["lost_at"].values())
+            values = [sum(r["score"]["found"] for r in receipts), lost.pop("sanitizer", 0),
+                      lost.pop("evidence_check", 0), lost.pop("ocr", 0) + lost.pop("model", 0)]
+            total = sum(r["score"]["truth"] for r in receipts)
+            assert not lost and sum(values) == total, (condition, when, lost, values, total)
+            rows.append((f"{name},\n{when}", values, total))
+    fig, ax = plt.subplots(figsize=(10, 3.2))
+    ys = list(range(len(rows)))[::-1]
+    left = [0] * len(rows)
+    for k, (label, color, text_color) in enumerate(stages):
+        vals = [values[k] for _, values, _ in rows]
+        ax.barh(ys, vals, left=left, height=0.55, color=color, label=label, edgecolor=SURFACE, linewidth=1.5)
+        for y, v, l0 in zip(ys, vals, left):
+            if v >= 3:
+                ax.annotate(str(v), (l0 + v / 2, y), ha="center", va="center", fontsize=8, color=text_color)
+        left = [a + b for a, b in zip(left, vals)]
+    ax.set_yticks(ys, [label for label, _, _ in rows], fontsize=8)
+    ax.set_xlim(0, max(total for *_, total in rows))
+    ax.set_xlabel("Receipt items, 48 per row (6 synthetic receipts)", fontsize=8)
+    ax.grid(axis="y", visible=False)
+    ax.legend(frameon=False, fontsize=7.5, loc="lower center", bbox_to_anchor=(0.5, -0.42), ncol=4)
+    ax.set_title("Where receipt items were lost, before and after fixing two local checks", fontsize=10, loc="left")
+    save(fig, "trackb_exp5_receipts.png")
 
 
 def fig_saved_labels(rules, exp4):
@@ -172,8 +258,8 @@ def fig_saved_labels(rules, exp4):
     b = exp4["B"]
     rows = [("Safe recipes hidden", b["regex_wrongly_hidden"], b["labels_wrongly_hidden"]),
             ("Unsafe recipes passed", b["regex_unsafe_passed"], b["labels_unsafe_passed"]),
-            ("Parmesan passed\nwith no warning", b["regex_disputed_silent"],
-             b["regex_disputed_silent"] - b["labels_disputed_warned"])]
+            # Every disputed item in the replay is Parmesan; "silent" means no warning naming it.
+            ("Parmesan passed\nwith no warning", b["regex_disputed_silent"], b["labels_disputed_silent"])]
     ys = range(len(rows))
     for i, column in enumerate((1, 2)):
         bars = right.barh([y + (i - 0.5) * 0.38 for y in ys], [r[column] for r in rows], 0.36, color=SERIES[i])
@@ -199,10 +285,15 @@ def main():
     load_run, paced = load("exp3_generation.json"), load("exp3_generation_groq_paced.json")
     measured = lambda data: [r for r in (data or {}).get("runs", []) if r.get("status") == "measured"]  # noqa: E731
     groq = measured(paced) or [r for r in measured(load_run) if r.get("provider") == "groq"]
-    fig_generation(groq + [r for r in measured(load_run) if r.get("provider") == "gemini"])
+    generation = groq + [r for r in measured(load_run) if r.get("provider") == "gemini"]
+    fig_generation(generation)
+    fig_latency_cost(generation)
     exp4 = load("exp4_saved_labels.json")
     if exp4 and "A" in exp4:
         fig_saved_labels(rules, exp4)
+    extraction = [EXTRACTION / name for name in ("extraction_eval.json", "extraction_receipts_after_fixes.json")]
+    if all(path.exists() for path in extraction):
+        fig_extraction(*(json.loads(path.read_text()) for path in extraction))
 
 
 if __name__ == "__main__":

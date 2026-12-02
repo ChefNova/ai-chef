@@ -2,9 +2,9 @@
 
 ## System diagram
 
-![ChefNova storage architecture](docs/architecture.svg)
+![ChefNova architecture at Checkpoint 4](docs/figures/architecture.svg)
 
-The end-to-end recipe and receipt flows are shown in the dataflow below.
+Dashed boxes are AI calls (text goes to Groq or Gemini), shaded boxes are local code that checks and decides, and white boxes are the person and the interfaces. The end-to-end recipe and receipt flows are also shown in the dataflow below.
 
 ---
 
@@ -52,6 +52,8 @@ Persistence · SQLite (data/chefnova.db) locally · Postgres (Supabase) when dep
 └── ingredient_labels      — shared, not per user: diet labels per ingredient name (llm or human source; a human label is never overwritten)
 ```
 
+![ChefNova database schema at Checkpoint 4](docs/figures/database-schema.svg)
+
 Set `CHEFNOVA_DB_PATH` in `.env` to change the database location. The default path is git-ignored because it holds personal data.
 
 ---
@@ -71,7 +73,7 @@ Local receipt filtering ──► Groq or Gemini ──► structured grocery dr
 Schema and receipt evidence checks ──► user review and approval
       │
       ▼
-PantryStore (SQLite) ◄──► Streamlit session state
+PantryStore (SQLite or Supabase Postgres) ◄──► Streamlit session state
       │
       ▼
 recipe_recommendations.py
@@ -79,7 +81,7 @@ recipe_recommendations.py
   └──► Gemini Flash-Lite                          [generation fallback]
       │
       ▼
-Local Python validation, filtering, and ranking
+Local Python validation, filtering (saved ingredient labels), and ranking
       │
       ▼
 Ranked recipe cards (UI)

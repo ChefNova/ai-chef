@@ -5,12 +5,14 @@ A (live): the production labeller (GPT-OSS 120B on Groq, temperature 0) labels t
   then three surface perturbations ("2 tbsp lard").
 B (offline once A has run): Experiment 3's 222 returned recipes, re-judged at the ingredient level by
   the old regex and by the saved labels: wrongly hidden, unsafe shown, and disputed items warned.
+  A disputed item counts as warned only when the warning names that item, not another ingredient.
 C (live, --generation): the production configuration end to end with the label filter on.
 
 The gold labels are never written into the label cache, so the benchmark stays held out.
 
   python -m validation.track_b.saved_labels                 # A and B
   python -m validation.track_b.saved_labels --generation    # also C (about 20 minutes at 30 s pacing)
+  python -m validation.track_b.saved_labels --replay        # B again from exp4_labels.json: no key, no network
 """
 from __future__ import annotations
 
@@ -106,7 +108,16 @@ def disputed_terms(checks: list[str]) -> list[str]:
     return [normalize_name(row["ingredient"]) for row in tb.load_gold() if any(row[c] == "A" for c in checks)]
 
 
-def part_b(store: PantryStore, key: str, pause: float) -> dict:
+def warned_names(ingredients: list[str], checks: list[str], labels: dict) -> set[str]:
+    """Names that get their own "check its label" warning: saved as disputed for an active limit.
+
+    label_verdict warns per name, so a recipe's warning about pasta says nothing about its Parmesan.
+    """
+    return {normalize_name(i) for i in ingredients
+            if any((labels.get(normalize_name(i)) or {}).get(c) == "disputed" for c in checks)}
+
+
+def part_b(store: PantryStore, key: str | None, pause: float, offline: bool = False) -> dict:
     tb.GOLD_LOOKUP.update({normalize_name(r["ingredient"]): r for r in tb.load_gold()})
     sources = [("exp3_generation.json", {"Gemini Flash-Lite + full prompt"}), ("exp3_generation_groq_paced.json", None)]
     recipes = []
@@ -119,12 +130,18 @@ def part_b(store: PantryStore, key: str, pause: float) -> dict:
                     recipes += [(run["config"], s["scenario"], r, s["ingredients"][r["title"]]) for r in s["recipes"]]
     names = {normalize_name(n) for *_, ingredients in recipes for n in ingredients}
     log: list = []
+    if offline:
+        # Without a key, classify() would skip every provider and the names would silently fail closed.
+        missing = names - store.get_ingredient_labels(names).keys()
+        if missing:
+            raise SystemExit(f"--replay needs a saved label for every name; {len(missing)} missing, "
+                             f"for example {sorted(missing)[:3]}. Run part B live instead.")
     print(f"  B: labelling the {len(names)} ingredient names in {len(recipes)} Experiment 3 recipes")
     labels = label_ingredients(names, store, key, None, provider(key, log, pause))
     rows, totals = [], {"recipes": len(recipes), "with_diet_or_peanut_limit": 0}
     counts = dict.fromkeys(["regex_wrongly_hidden", "labels_wrongly_hidden", "regex_unsafe_passed",
                             "labels_unsafe_passed", "regex_disputed_silent", "labels_disputed_warned",
-                            "labels_blocked_unlabelled"], 0)
+                            "labels_disputed_silent", "labels_disputed_hidden", "labels_blocked_unlabelled"], 0)
     for config, scenario, judged, ingredients in recipes:
         constraints = tb.SCENARIO_CONSTRAINTS[scenario]
         checks = tb.constraint_checks(constraints)
@@ -139,18 +156,24 @@ def part_b(store: PantryStore, key: str, pause: float) -> dict:
         # Whole-word match, so "Grated Parmesan cheese" counts as the disputed gold item "parmesan".
         disputed = [i for i in ingredients
                     if any(re.search(rf"\b{re.escape(term)}\b", normalize_name(i)) for term in disputed_terms(checks))]
+        # Shown with a disputed item that has no warning of its own, even if another ingredient warns.
+        own_warning = warned_names(ingredients, checks, labels)
+        silent = [i for i in disputed if normalize_name(i) not in own_warning]
         compliant = not unsafe
         counts["regex_wrongly_hidden"] += compliant and regex_blocks
         counts["labels_wrongly_hidden"] += compliant and not passes
         counts["regex_unsafe_passed"] += unsafe and not regex_blocks
         counts["labels_unsafe_passed"] += unsafe and passes
         counts["regex_disputed_silent"] += bool(disputed) and not regex_blocks
-        counts["labels_disputed_warned"] += bool(disputed) and passes and bool(warnings)
+        counts["labels_disputed_warned"] += bool(disputed) and passes and not silent
+        counts["labels_disputed_silent"] += bool(disputed) and passes and bool(silent)
+        counts["labels_disputed_hidden"] += bool(disputed) and not passes
         counts["labels_blocked_unlabelled"] += bool(unlabelled)
         if regex_blocks != (not passes) or disputed:
             rows.append({"config": config, "scenario": scenario, "title": judged["title"], "ingredients": ingredients,
                          "regex": "hidden" if regex_blocks else "shown", "labels": "shown" if passes else "hidden",
-                         "warnings": warnings, "gold_violations": judged["violations"], "gold_disputed": disputed})
+                         "warnings": warnings, "gold_violations": judged["violations"], "gold_disputed": disputed,
+                         "disputed_without_warning": silent if passes else []})
     calls = [e for e in log if e["ok"]]
     return {**totals, **counts, "new_label_calls": len(calls),
             "usage": {k: sum(e.get(k, 0) for e in calls) for k in ("input_tokens", "output_tokens")},
@@ -171,7 +194,12 @@ def main() -> None:
     parser.add_argument("--pause", type=float, default=20.0, help="seconds between labelling calls (Groq free tier)")
     parser.add_argument("--generation", action="store_true", help="also run part C, end to end")
     parser.add_argument("--only-generation", action="store_true", help="run part C alone, reusing exp4_labels.json")
+    parser.add_argument("--replay", action="store_true",
+                        help="recompute part B offline from exp4_labels.json; needs no key and makes no call")
     args = parser.parse_args()
+    if args.replay:
+        replay_offline()
+        return
     keys = tb.available_keys()
     if "groq" not in keys:
         raise SystemExit("Put GROQ_API_KEY in app/.env first.")
@@ -199,6 +227,28 @@ def main() -> None:
     (tb.RESULTS_DIR / "exp4_labels.json").write_text(json.dumps(labels_dump, indent=1, sort_keys=True))
     out_path.write_text(json.dumps(result, indent=1))
     print(f"Wrote {out_path.relative_to(tb.ROOT)} and exp4_labels.json")
+
+
+def replay_offline() -> None:
+    """Part B from the labels the live run saved, so anyone can check the replay without an API key.
+
+    Parts A and C and the live run's label calls and tokens are kept; only B's counts and rows are recomputed.
+    """
+    out_path = tb.RESULTS_DIR / "exp4_saved_labels.json"
+    result = json.loads(out_path.read_text())
+    with tempfile.TemporaryDirectory() as tmp:
+        store = PantryStore(Path(tmp) / "labels.db")
+        store.save_ingredient_labels(json.loads((tb.RESULTS_DIR / "exp4_labels.json").read_text()), model=GROQ_RECIPE_MODEL)
+        replay = part_b(store, None, 0, offline=True)
+    live = result.get("B", {})
+    replay.update({k: live[k] for k in ("new_label_calls", "usage") if k in live})
+    replay["replayed_offline_at_utc"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    result["B"] = replay
+    out_path.write_text(json.dumps(result, indent=1))
+    print(f"Replayed part B offline into {out_path.relative_to(tb.ROOT)}")
+    for key in ("regex_wrongly_hidden", "labels_wrongly_hidden", "regex_unsafe_passed", "labels_unsafe_passed",
+                "regex_disputed_silent", "labels_disputed_warned", "labels_disputed_silent", "labels_disputed_hidden"):
+        print(f"  {key:<26} {replay[key]}")
 
 
 def _all_labels(store: PantryStore) -> dict:

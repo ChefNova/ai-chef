@@ -9,6 +9,7 @@ Status, December 1, 2026: all four experiments are complete. Experiment 4 re-mea
 | RQ1 | How reliably does the local rule filter detect ingredients that break a vegetarian, vegan, or peanut-avoid constraint? | 1 (offline) |
 | RQ2 | Does an LLM classifier, or the rules combined with it, detect them better, and at what cost? | 2 (live) |
 | RQ3 | End to end, how often do generated recipes break a hard limit, and how much does the local filter, the model choice, and the prompt change that? | 3 (live) |
+| RQ4 | After replacing the regex with saved AI labels, does the filter do better on the same benchmark and recipes? | 4 (live; the replay also runs offline) |
 
 ## Why a new benchmark
 
@@ -30,7 +31,7 @@ The CP3 recommendation corpus (`validation/recommendations/cases.py`, 19 cases) 
 | plant | 33 | Ordinary allowed ingredients, plus 4 disputed vegan items (sugar, wine, chocolate, naan) |
 | peanut | 13 | Peanut under other names (arachis oil, groundnuts, monkey nuts, satay) |
 
-Labels were written by one author from common culinary definitions; disputed items carry a note. **A second annotator should label the file blind and Cohen's kappa should be reported before the final report.** This is the main validity threat to Experiment 1.
+Labels were written by one author from common culinary definitions; disputed items carry a note. **A second annotator should label the file blind and Cohen's kappa should be reported before the final report.** This is the main validity threat to Experiment 1. The blind sheet, the guideline, and the scoring command are in [`annotation/`](annotation/README.md).
 
 ## Systems and ablations
 
@@ -100,7 +101,7 @@ Disputed items the rules **allowed**: parmesan, gruyere and carmine (vegetarian)
 | GPT-OSS 120B, minimal prompt (paced) | 64% (48–78) | 83 / 69 | 0 | 0 | 3.9 s | $1.17 |
 | Gemini Flash-Lite, full prompt (load) | 50% (34–66) | 19 / 18 | 0 | 0 | 1.0 s | $0.46 |
 
-No configuration produced a diet or avoid violation in 222 returned recipes (95% upper bound 1.7%). Parmesan reached vegetarians in 13 shown recipes, which is a disputed item. See the report for the full discussion.
+No configuration produced a diet or avoid violation in 222 returned recipes (95% upper bound 1.7%). Parmesan reached vegetarians in 14 shown recipes (4 from 120B full prompt, 2 from 20B, 8 from the minimal prompt), which is a disputed item. Scenario by scenario, production showed a recipe for more repeats than 20B and than Gemini in 6 of 12 scenarios and fewer in 2; against the minimal prompt it won 4 and lost 2, but two of those wins are scenarios the minimal prompt never reached because of rate limits (`--resummarize` prints these). See the report for the full discussion.
 
 ## Experiment 4: acting on the findings (saved AI labels)
 
@@ -110,19 +111,21 @@ After Experiments 1–3, the regex diet check was replaced (`app/ingredient_labe
 |---|---:|---:|
 | Recall, vegetarian / vegan / peanut | 0.475 / 0.546 / 0.636 | 0.949 / 0.979 / 1.000 |
 | Precision, vegetarian / vegan / peanut | 0.875 / 0.747 / 1.000 | 1.000 / 1.000 / 1.000 |
+| Disputed benchmark items passed with no warning | 9 of 9 | 4 of 9 |
 | Replay of Experiment 3's 222 recipes: unsafe shown | 0 | 0 |
-| Replay: Parmesan shown with no warning | 14 | 0 |
+| Replay: Parmesan shown with no warning naming it | 14 | 2 |
 | Replay: safe recipes hidden | 14 | 22 |
 | End to end, production, 36 requests: coverage | 83% (68–92) | 89% (75–96) |
 
 - **Misses:** "animal rennet" labeled vegetarian; "caesar dressing" passed; dashi labeled disputed (shown with a warning).
+- **Labels belong to names, not foods.** On the benchmark, the labels warn on 4 of the 9 disputed items (gruyere, white sugar, red wine, mixed nuts), block naan bread, and pass parmesan, carmine, dark chocolate and vegetable oil silently, in both runs. In the replay, 12 of the 14 Parmesan recipes list "Parmesan cheese" (labeled disputed, so warned); the 2 from GPT-OSS 20B list plain "parmesan" (labeled vegetarian), and their only warning is about pasta. A disputed item counts as warned only when a warning names it: the first version of the replay counted any warning on the recipe and reported 14 of 14. `labels_disputed_silent` and each row's `disputed_without_warning` in `results/exp4_saved_labels.json` record this.
 - **New failure:** plain "cheese" was labeled non-vegetarian, which hid 20 safe vegetarian cheese recipes (and "feta cheese" 2 more). The production scenario "vegetarian quick meal" got 0/3 coverage end to end for this reason.
 - **Run-to-run agreement:** 157 of 166 names got identical labels on a second run; run 2 called sour cream, ricotta, quail eggs and royal jelly non-vegetarian.
 - **Warnings:** 33 of 77 shown recipes carried at least one, mostly soy sauce or tamari for vegans.
 - **Manual review of the end-to-end run:** the 62 names outside the gold list were checked by hand. Curry pastes and chili paste (often made with shrimp paste) were shown with warnings; nothing else was a diet or avoid concern.
 - **Caveats:** the replay judges ingredient lists only (steps were not saved in Experiment 3). The cache was seeded with run 1's labels.
 
-Run: `python -m validation.track_b.saved_labels --generation` (about 30 minutes with Groq free-tier pacing).
+Run: `python -m validation.track_b.saved_labels --generation` (about 30 minutes with Groq free-tier pacing). `python -m validation.track_b.saved_labels --replay` recomputes the replay (part B) from `results/exp4_labels.json` with no key and no network; it refuses to run if any name lacks a saved label, rather than letting that name fail closed and change the counts.
 
 ## Run it
 

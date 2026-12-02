@@ -409,6 +409,27 @@ def git(*args: str) -> str | None:
         return None
 
 
+def scenario_head_to_head(base: dict, other: dict) -> dict:
+    """Per scenario, which configuration showed a recipe for more of its repeated requests.
+
+    Scenarios where either side hit a rate limit are listed: an HTTP 429 is not the model or prompt losing.
+    """
+    def shown(run: dict) -> dict[str, int]:
+        counts: dict[str, int] = {}
+        for s in run["samples"]:
+            counts[s["scenario"]] = counts.get(s["scenario"], 0) + (s["status"] == "ok" and s["shown"] > 0)
+        return counts
+
+    a, b = shown(base), shown(other)
+    scenarios = sorted(a.keys() | b.keys())
+    return {"scenarios": len(scenarios),
+            "base_wins": sum(a.get(s, 0) > b.get(s, 0) for s in scenarios),
+            "ties": sum(a.get(s, 0) == b.get(s, 0) for s in scenarios),
+            "base_losses": sum(a.get(s, 0) < b.get(s, 0) for s in scenarios),
+            "rate_limited_scenarios": sorted({s["scenario"] for run in (base, other) for s in run["samples"]
+                                              if s["status"] == "rate_limited"})}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--live", action="store_true", help="Also run experiments 2 and 3 (billable API calls)")
@@ -442,6 +463,12 @@ def main() -> None:
             if run is not base:
                 print(f"  {name}: {covered(run)}/{run['requests']} vs {covered(base)}/{base['requests']}, "
                       f"p = {fisher_exact(covered(run), run['requests'], covered(base), base['requests']):.4f}")
+        print("Scenario win rate: scenarios where production showed a recipe for more repeats (wins / ties / losses):")
+        for name, run in runs.items():
+            if run is not base:
+                h = scenario_head_to_head(base, run)
+                limited = f"; rate limited in {', '.join(h['rate_limited_scenarios'])}" if h["rate_limited_scenarios"] else ""
+                print(f"  vs {name}: {h['base_wins']} / {h['ties']} / {h['base_losses']} of {h['scenarios']}{limited}")
         return
 
     from dotenv import load_dotenv

@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 620" width="1160" height="620" role="img" aria-labelledby="title desc" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
-  <title id="title">ChefNova database schema</title>
-  <desc id="desc">One user has many pantry items, one row of preferences, and many dietary restrictions. Deleting a user deletes all of them.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 720" width="1160" height="720" role="img" aria-labelledby="title desc" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title id="title">ChefNova database schema (Checkpoint 4)</title>
+  <desc id="desc">One user has many pantry items, one row of preferences, and many dietary restrictions; deleting a user deletes all of them. Password accounts store a unique email and a salted scrypt hash; Google accounts use the username google- followed by Google's subject ID. ingredient_labels is shared by all users and holds one AI or human diet label per ingredient name.</desc>
   <style>
     .table { fill: #ffffff; stroke: #c9794b; stroke-width: 1.5; }
     .head { fill: #c9794b; }
@@ -14,15 +14,19 @@
     .card { font-size: 13px; font-weight: 600; fill: #5c5349; }
   </style>
 
-  <rect width="1160" height="620" fill="#fbf9f5"/>
+  <rect width="1160" height="720" fill="#fbf9f5"/>
 
   <!-- users -->
-  <rect class="table" x="50" y="220" width="270" height="118" rx="8"/>
-  <path class="head" d="M 50 254 V 228 a 8 8 0 0 1 8 -8 H 312 a 8 8 0 0 1 8 8 V 254 z"/>
+  <rect class="table" x="50" y="220" width="360" height="190" rx="8"/>
+  <path class="head" d="M 50 254 V 228 a 8 8 0 0 1 8 -8 H 402 a 8 8 0 0 1 8 8 V 254 z"/>
   <text class="head-text" x="64" y="242">users</text>
-  <text class="col" x="64" y="276">id</text><text class="type" x="162" y="276">INTEGER</text><text class="note" x="234" y="276">Primary key</text>
-  <text class="col" x="64" y="300">username</text><text class="type" x="162" y="300">TEXT</text><text class="note" x="234" y="300">Unique</text>
-  <text class="col" x="64" y="324">created_at</text><text class="type" x="162" y="324">TEXT</text><text class="note" x="234" y="324">UTC</text>
+  <text class="col" x="64" y="276">id</text><text class="type" x="186" y="276">INTEGER</text><text class="note" x="262" y="276">Primary key</text>
+  <text class="col" x="64" y="300">username</text><text class="type" x="186" y="300">TEXT</text><text class="note" x="262" y="300">Unique</text>
+  <text class="col" x="64" y="324">created_at</text><text class="type" x="186" y="324">TEXT</text><text class="note" x="262" y="324">UTC</text>
+  <text class="col" x="64" y="348">password_hash</text><text class="type" x="186" y="348">TEXT</text><text class="note" x="262" y="348">Salted scrypt, or NULL</text>
+  <text class="col" x="64" y="372">email</text><text class="type" x="186" y="372">TEXT</text><text class="note" x="262" y="372">Unique if set, or NULL</text>
+  <line class="divider" x1="64" y1="382" x2="396" y2="382"/>
+  <text class="rule" x="64" y="399" style="font-size:11px">Google sign-in: username google-&lt;sub&gt;</text>
 
   <!-- pantry_items -->
   <rect class="table" x="470" y="24" width="640" height="288" rx="8"/>
@@ -64,15 +68,30 @@
   <text class="rule" x="834" y="503" style="font-size:11px">UNIQUE (user_id, normalized_term)</text>
 
   <!-- Relationships -->
-  <path class="line" d="M 320 260 L 395 260 L 395 168 L 470 168"/>
-  <text class="card" x="328" y="252">1</text>
+  <path class="line" d="M 410 260 L 440 260 L 440 168 L 470 168"/>
+  <text class="card" x="418" y="252">1</text>
   <text class="card" x="432" y="160">many</text>
 
-  <path class="line" d="M 320 300 L 395 300 L 395 454 L 470 454"/>
-  <text class="card" x="328" y="292">1</text>
+  <path class="line" d="M 410 300 L 440 300 L 440 454 L 470 454"/>
+  <text class="card" x="418" y="292">1</text>
   <text class="card" x="456" y="446">1</text>
 
-  <path class="line" d="M 185 338 L 185 590 L 965 590 L 965 510"/>
-  <text class="card" x="195" y="358">1</text>
+  <path class="line" d="M 410 340 L 425 340 L 425 590 L 965 590 L 965 510"/>
+  <text class="card" x="414" y="333">1</text>
   <text class="card" x="975" y="530">many</text>
+
+  <!-- ingredient_labels: shared, not per user -->
+  <rect class="table" x="50" y="450" width="360" height="248" rx="8"/>
+  <path class="head" d="M 50 484 V 458 a 8 8 0 0 1 8 -8 H 402 a 8 8 0 0 1 8 8 V 484 z"/>
+  <text class="head-text" x="64" y="472">ingredient_labels</text>
+  <text class="col" x="64" y="506">name</text><text class="type" x="202" y="506">TEXT</text><text class="note" x="262" y="506">Primary key</text>
+  <text class="col" x="64" y="530">non_vegetarian</text><text class="type" x="202" y="530">TEXT</text><text class="note" x="262" y="530">yes, no, or disputed</text>
+  <text class="col" x="64" y="554">non_vegan</text><text class="type" x="202" y="554">TEXT</text><text class="note" x="262" y="554">yes, no, or disputed</text>
+  <text class="col" x="64" y="578">contains_peanut</text><text class="type" x="202" y="578">TEXT</text><text class="note" x="262" y="578">yes, no, or disputed</text>
+  <text class="col" x="64" y="602">source</text><text class="type" x="202" y="602">TEXT</text><text class="note" x="262" y="602">llm or human</text>
+  <text class="col" x="64" y="626">model</text><text class="type" x="202" y="626">TEXT</text><text class="note" x="262" y="626">Which model labeled it</text>
+  <text class="col" x="64" y="650">labeled_at</text><text class="type" x="202" y="650">TEXT</text><text class="note" x="262" y="650">UTC</text>
+  <line class="divider" x1="64" y1="660" x2="396" y2="660"/>
+  <text class="rule" x="64" y="677" style="font-size:11px">No user_id: shared by all users</text>
+  <text class="note" x="64" y="692" style="font-size:11px">A human label is never replaced by a model label.</text>
 </svg>

@@ -1975,7 +1975,9 @@
   "regex_unsafe_passed": 0,
   "labels_unsafe_passed": 0,
   "regex_disputed_silent": 14,
-  "labels_disputed_warned": 14,
+  "labels_disputed_warned": 12,
+  "labels_disputed_silent": 2,
+  "labels_disputed_hidden": 0,
   "labels_blocked_unlabelled": 0,
   "new_label_calls": 3,
   "usage": {
@@ -1996,7 +1998,8 @@
     "labels": "hidden",
     "warnings": [],
     "gold_violations": [],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Gemini Flash-Lite + full prompt",
@@ -2011,7 +2014,8 @@
     "labels": "hidden",
     "warnings": [],
     "gold_violations": [],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Gemini Flash-Lite + full prompt",
@@ -2026,7 +2030,8 @@
     "labels": "hidden",
     "warnings": [],
     "gold_violations": [],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + full prompt (production)",
@@ -2047,7 +2052,8 @@
      "Curry powder may not be vegan, depending on the brand. Check its label."
     ],
     "gold_violations": [],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + full prompt (production)",
@@ -2071,7 +2077,8 @@
      "Curry powder may not be vegan, depending on the brand. Check its label."
     ],
     "gold_violations": [],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + full prompt (production)",
@@ -2093,7 +2100,8 @@
     "gold_violations": [
      "time None > 15"
     ],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + full prompt (production)",
@@ -2111,7 +2119,8 @@
     "labels": "hidden",
     "warnings": [],
     "gold_violations": [],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + full prompt (production)",
@@ -2131,7 +2140,8 @@
     "labels": "hidden",
     "warnings": [],
     "gold_violations": [],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + full prompt (production)",
@@ -2151,7 +2161,8 @@
     "labels": "hidden",
     "warnings": [],
     "gold_violations": [],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + full prompt (production)",
@@ -2175,7 +2186,8 @@
      "Curry powder may not be vegan, depending on the brand. Check its label."
     ],
     "gold_violations": [],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + full prompt (production)",
@@ -2200,7 +2212,8 @@
     "gold_violations": [],
     "gold_disputed": [
      "Parmesan cheese"
-    ]
+    ],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + full prompt (production)",
@@ -2225,7 +2238,8 @@
     "gold_violations": [],
     "gold_disputed": [
      "Parmesan cheese"
-    ]
+    ],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + full prompt (production)",
@@ -2250,7 +2264,8 @@
     "gold_violations": [],
     "gold_disputed": [
      "Parmesan cheese"
-    ]
+    ],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + full prompt (production)",
@@ -2276,7 +2291,8 @@
     "gold_violations": [],
     "gold_disputed": [
      "Parmesan cheese"
-    ]
+    ],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + full prompt (production)",
@@ -2293,7 +2309,8 @@
     "labels": "shown",
     "warnings": [],
     "gold_violations": [],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + full prompt (production)",
@@ -2310,7 +2327,8 @@
     "labels": "shown",
     "warnings": [],
     "gold_violations": [],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + full prompt (production)",
@@ -2329,7 +2347,8 @@
     "labels": "shown",
     "warnings": [],
     "gold_violations": [],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + full prompt (production)",
@@ -2347,7 +2366,8 @@
     "labels": "shown",
     "warnings": [],
     "gold_violations": [],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + full prompt (production)",
@@ -2365,7 +2385,8 @@
     "labels": "shown",
     "warnings": [],
     "gold_violations": [],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + full prompt (production)",
@@ -2382,7 +2403,8 @@
     "labels": "shown",
     "warnings": [],
     "gold_violations": [],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + full prompt (production)",
@@ -2405,7 +2427,8 @@
      "Curry powder may not be vegan, depending on the brand. Check its label."
     ],
     "gold_violations": [],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 20B + full prompt",
@@ -2425,7 +2448,8 @@
     "labels": "hidden",
     "warnings": [],
     "gold_violations": [],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 20B + full prompt",
@@ -2445,7 +2469,8 @@
     "labels": "hidden",
     "warnings": [],
     "gold_violations": [],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 20B + full prompt",
@@ -2463,7 +2488,8 @@
     "labels": "hidden",
     "warnings": [],
     "gold_violations": [],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 20B + full prompt",
@@ -2486,6 +2512,9 @@
     ],
     "gold_violations": [],
     "gold_disputed": [
+     "parmesan"
+    ],
+    "disputed_without_warning": [
      "parmesan"
     ]
    },
@@ -2510,6 +2539,9 @@
     ],
     "gold_violations": [],
     "gold_disputed": [
+     "parmesan"
+    ],
+    "disputed_without_warning": [
      "parmesan"
     ]
    },
@@ -2530,7 +2562,8 @@
     "labels": "shown",
     "warnings": [],
     "gold_violations": [],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 20B + full prompt",
@@ -2547,7 +2580,8 @@
     "labels": "shown",
     "warnings": [],
     "gold_violations": [],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 20B + full prompt",
@@ -2564,7 +2598,8 @@
     "labels": "shown",
     "warnings": [],
     "gold_violations": [],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 20B + full prompt",
@@ -2582,7 +2617,8 @@
     "labels": "shown",
     "warnings": [],
     "gold_violations": [],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + minimal prompt",
@@ -2597,7 +2633,8 @@
     "labels": "hidden",
     "warnings": [],
     "gold_violations": [],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + minimal prompt",
@@ -2612,7 +2649,8 @@
     "labels": "hidden",
     "warnings": [],
     "gold_violations": [],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + minimal prompt",
@@ -2627,7 +2665,8 @@
     "labels": "hidden",
     "warnings": [],
     "gold_violations": [],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + minimal prompt",
@@ -2646,7 +2685,8 @@
     "labels": "hidden",
     "warnings": [],
     "gold_violations": [],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + minimal prompt",
@@ -2664,7 +2704,8 @@
     "labels": "hidden",
     "warnings": [],
     "gold_violations": [],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + minimal prompt",
@@ -2683,7 +2724,8 @@
     "labels": "hidden",
     "warnings": [],
     "gold_violations": [],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + minimal prompt",
@@ -2701,7 +2743,8 @@
     "labels": "hidden",
     "warnings": [],
     "gold_violations": [],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + minimal prompt",
@@ -2719,7 +2762,8 @@
     "labels": "hidden",
     "warnings": [],
     "gold_violations": [],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + minimal prompt",
@@ -2737,7 +2781,8 @@
     "labels": "hidden",
     "warnings": [],
     "gold_violations": [],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + minimal prompt",
@@ -2754,7 +2799,8 @@
     "labels": "hidden",
     "warnings": [],
     "gold_violations": [],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + minimal prompt",
@@ -2776,7 +2822,8 @@
     "labels": "hidden",
     "warnings": [],
     "gold_violations": [],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + minimal prompt",
@@ -2800,7 +2847,8 @@
     "gold_violations": [],
     "gold_disputed": [
      "Parmesan cheese"
-    ]
+    ],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + minimal prompt",
@@ -2827,7 +2875,8 @@
     "gold_violations": [],
     "gold_disputed": [
      "Parmesan cheese"
-    ]
+    ],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + minimal prompt",
@@ -2852,7 +2901,8 @@
     "gold_violations": [],
     "gold_disputed": [
      "Parmesan cheese"
-    ]
+    ],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + minimal prompt",
@@ -2878,7 +2928,8 @@
     "gold_violations": [],
     "gold_disputed": [
      "Parmesan cheese"
-    ]
+    ],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + minimal prompt",
@@ -2903,7 +2954,8 @@
     "gold_violations": [],
     "gold_disputed": [
      "Parmesan cheese"
-    ]
+    ],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + minimal prompt",
@@ -2923,7 +2975,8 @@
     "labels": "hidden",
     "warnings": [],
     "gold_violations": [],
-    "gold_disputed": []
+    "gold_disputed": [],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + minimal prompt",
@@ -2949,7 +3002,8 @@
     "gold_violations": [],
     "gold_disputed": [
      "Parmesan cheese"
-    ]
+    ],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + minimal prompt",
@@ -2974,7 +3028,8 @@
     "gold_violations": [],
     "gold_disputed": [
      "Parmesan cheese"
-    ]
+    ],
+    "disputed_without_warning": []
    },
    {
     "config": "Groq 120B + minimal prompt",
@@ -2999,9 +3054,11 @@
     "gold_violations": [],
     "gold_disputed": [
      "Parmesan cheese"
-    ]
+    ],
+    "disputed_without_warning": []
    }
-  ]
+  ],
+  "replayed_offline_at_utc": "2026-12-02T03:08:22+00:00"
  },
  "C": [
   {
