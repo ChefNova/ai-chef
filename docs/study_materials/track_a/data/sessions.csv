@@ -1,0 +1,10 @@
+participant,build,task,success,seconds,ease,errors,note
+P1,live,Add groceries from a receipt and correct extracted items,,,5,,participant 1; success and time not recorded
+P1,live,Review and confirm pantry quantities,,,6,,
+P1,live,Set dietary preferences and get recipe recommendations,,,6,,
+P2,live,Add groceries from a receipt and correct extracted items,,,4,,participant profile: beginner cook with a busy schedule
+P2,live,Review and confirm pantry quantities,,,5,,
+P2,live,Set dietary preferences and get recipe recommendations,,,6,,
+P3,live,Add groceries from a receipt and correct extracted items,,,5,,participant profile: experienced vegetarian cook using leftovers
+P3,live,Review and confirm pantry quantities,,,6,,
+P3,live,Set dietary preferences and get recipe recommendations,,,6,,
