@@ -23,7 +23,11 @@ from app.cooking import (
     step_timers,
 )
 from app.grocery_text import split_lacking
+from app.dish_photos import enabled as dish_photos_enabled
+from app.dish_photos import find_photo
 from app.ingredient_labels import label_ingredients
+from app.meal_cost import money, price_from_line, recipe_cost, unit_cost_from_price, used_cost, week_summary
+from app.product_labels import FIELD_NAMES, read_label
 from app.recipe_recommendations import (
     GROQ_RECIPE_MODEL,
     RECIPE_MODEL,
@@ -36,11 +40,13 @@ from app.recipe_recommendations import (
 )
 from app.receipt_extractor import (
     extract_receipt,
+    extract_text_with_ocr,
     groq_chat_completion_with_schema_fallback,
     groq_extract_items_with_empty_retry,
 )
 from app.schemas import ReceiptExtraction
 from app.shelf_life import estimated_expiry
+from app.week_plan import plan_week
 from app.storage import (
     ALL_LABEL_FIELDS,
     LABEL_FIELDS,
@@ -544,15 +550,27 @@ def merge_inventory_items(items):
         ingredient = str(item.get("Ingredient", "")).strip()
         if not ingredient:
             continue
+        quantity = clean_number(item.get("Quantity", 1), 1)
         rows.append(
             {
                 "name": ingredient.title(),
-                "quantity": clean_number(item.get("Quantity", 1), 1),
+                "quantity": quantity,
                 "unit": str(item.get("Unit", "count") or "count").strip(),
                 "expires_on": clean_date(item.get("Expires")),
+                # The receipt line's price covers the whole row; the pantry keeps it per unit.
+                "unit_cost": unit_cost_from_price(item.get("Price"), quantity),
             }
         )
     return save_pantry(store.add_items, rows)
+
+
+def clean_cost(value):
+    """A unit cost from a table cell: a non-negative number, or None when blank or not a number."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return round(number, 6) if number >= 0 and number == number else None
 
 
 def with_expiry_estimates(items):
@@ -880,6 +898,9 @@ def build_receipt_review_items(extraction):
             "Brand": item.brand or "",
             "Confidence": round(item.confidence, 2),
         }
+        price = price_from_line(item.source_text)
+        if price is not None:
+            row["Price"] = price  # Only when the line prints one, so other rows keep their shape.
         row["Review Reason"] = validate_receipt_item(row)
         row["Needs Review"] = bool(row["Review Reason"])
         items.append(row)
@@ -1017,8 +1038,20 @@ def recipe_labels(recipes, constraints):
             store.count_label_use(wanted)
         except SAVE_ERRORS as exc:
             st.session_state.label_error = describe_save_error(exc)
-    st.session_state.unlabeled_names = sorted(name for name in wanted if not complete(name))
-    return known
+    st.session_state.unlabeled_names = sorted(
+        name for name in wanted if not complete(name) and name not in (st.session_state.get("product_checks") or {}))
+    return with_product_checks(known)
+
+
+def with_product_checks(labels):
+    """Shared labels, with this user's checked packages answering the fields they settle."""
+    checks = st.session_state.get("product_checks") or {}
+    if not checks:
+        return labels
+    merged = dict(labels)
+    for name, check in checks.items():
+        merged[name] = {**labels.get(name, {}), **check.labels}
+    return merged
 
 
 def visible_recommendations():
@@ -1308,6 +1341,8 @@ def load_saved_state():
         row = {"Ingredient": item.name, "Quantity": clean_number(item.quantity, 0), "Unit": item.unit}
         if item.expires_on:
             row["Expires"] = item.expires_on  # Only when set, so undated rows keep their original shape.
+        if item.unit_cost is not None:
+            row["Unit cost"] = item.unit_cost  # Likewise only when known.
         rows.append(row)
     if rows != st.session_state.get("inventory"):
         st.session_state.inventory = rows
@@ -1315,6 +1350,7 @@ def load_saved_state():
     st.session_state.account = store.get_account(profile)
     st.session_state.user_ratings = store.list_ratings(profile)
     st.session_state.acknowledged_labels = store.list_acknowledged(profile)
+    st.session_state.product_checks = {check.name: check for check in store.list_product_checks(profile)}
 
     # Streamlit forgets a widget's value once its page is off screen, which silently reset
     # hard filters such as avoid-ingredients. Reassigning each key every run prevents that.
@@ -1374,6 +1410,9 @@ with st.sidebar:
         st.rerun()
     if st.button("＋  Get Recipe", use_container_width=True):
         st.session_state.page = "Get Recipe"
+        st.rerun()
+    if st.button("🗓  Plan My Week", use_container_width=True):
+        st.session_state.page = "Plan My Week"
         st.rerun()
     if st.button("🛒  Shopping List", use_container_width=True):
         st.session_state.page = "Shopping List"
@@ -1809,6 +1848,7 @@ def show_inventory():
                 "Quantity",
                 "Unit",
                 "Expires",
+                "Price",
                 "Package Size",
                 "Brand",
                 "Confidence",
@@ -1819,7 +1859,7 @@ def show_inventory():
             review_df = pd.DataFrame(st.session_state.review_items)
             for column in review_columns:
                 if column not in review_df.columns:
-                    review_df[column] = None if column == "Expires" else ""
+                    review_df[column] = None if column in ("Expires", "Price") else ""
             review_df = review_df[review_columns]
             review_df["Expires"] = review_df["Expires"].map(clean_date)
 
@@ -1834,6 +1874,9 @@ def show_inventory():
                     "Quantity": st.column_config.NumberColumn("Quantity", min_value=0.0, step=1.0),
                     "Unit": st.column_config.TextColumn("Unit"),
                     "Expires": st.column_config.DateColumn("Expires", help="Estimated when blank; change it to match the pack."),
+                    "Price": st.column_config.NumberColumn(
+                        "Price", min_value=0.0, step=0.01, format="$%.2f",
+                        help="What you paid for this line, read from the receipt. Used to show what meals cost."),
                     "Package Size": st.column_config.TextColumn("Package Size"),
                     "Brand": st.column_config.TextColumn("Brand"),
                     "Confidence": st.column_config.NumberColumn("Confidence", min_value=0.0, max_value=1.0, step=0.01, disabled=True),
@@ -1854,6 +1897,7 @@ def show_inventory():
                             "Quantity": row.get("Quantity", ""),
                             "Unit": row.get("Unit", ""),
                             "Expires": row.get("Expires"),
+                            "Price": row.get("Price"),
                         }
                         for row in reviewed
                         if str(row.get("Ingredient", "")).strip()
@@ -1895,7 +1939,8 @@ def show_inventory():
             unsafe_allow_html=True,
         )
 
-        inventory_df = pd.DataFrame(st.session_state.inventory, columns=["Ingredient", "Quantity", "Unit", "Expires"])
+        inventory_df = pd.DataFrame(st.session_state.inventory,
+                                    columns=["Ingredient", "Quantity", "Unit", "Expires", "Unit cost"])
         inventory_df["Expires"] = inventory_df["Expires"].map(clean_date)
         edited_inventory_df = st.data_editor(
             inventory_df,
@@ -1908,6 +1953,10 @@ def show_inventory():
                 "Quantity": st.column_config.NumberColumn("Quantity", min_value=0.0, step=1.0),
                 "Unit": st.column_config.TextColumn("Unit"),
                 "Expires": st.column_config.DateColumn("Expires", help="Optional. Food expiring within 3 days is used first."),
+                "Unit cost": st.column_config.NumberColumn(
+                    "Unit cost", min_value=0.0, step=0.001, format="$%.3f",
+                    help="Optional. Price for one unit (one count, one g, one cup...). Filled from receipts; "
+                         "used to show what meals cost."),
             },
         )
 
@@ -1924,6 +1973,7 @@ def show_inventory():
                                 "quantity": clean_number(row.get("Quantity", 1), 1),
                                 "unit": str(row.get("Unit", "count") or "count").strip(),
                                 "expires_on": clean_date(row.get("Expires")),
+                                "unit_cost": clean_cost(row.get("Unit cost")),
                             }
                         )
                 if save_pantry(store.replace_pantry, cleaned):
@@ -2242,8 +2292,8 @@ def current_recipe_view():
 
 def back_button(label=None, key=None):
     if label is None:
-        label = "← Back to " + ("saved recipes" if st.session_state.get("details_return") == "Saved & History"
-                               else "recommendations")
+        label = "← Back to " + {"Saved & History": "saved recipes", "Plan My Week": "your week plan"}.get(
+            st.session_state.get("details_return"), "recommendations")
     if st.button(label, use_container_width=True, key=key):
         st.session_state.page = st.session_state.get("details_return", "Recommendations")
         st.rerun()
@@ -2309,10 +2359,7 @@ def show_recipe_details():
 
     left, right = st.columns([1.55, 1], gap="large")
     with left:
-        st.markdown(
-            f'<div class="card"><div style="font-size:54px;text-align:center;padding:18px;">{_esc(recipe.get("emoji") or "🍽️")}</div>',
-            unsafe_allow_html=True,
-        )
+        show_dish_photo(recipe)
         base = st.session_state.selected_recipe["recipe"]
 
         def keep_servings():
@@ -2360,25 +2407,28 @@ def show_recipe_details():
             unsafe_allow_html=True,
         )
         st.markdown("<br>", unsafe_allow_html=True)
-        st.markdown('<div class="card">', unsafe_allow_html=True)
-        st.markdown('<div class="small-note">INVENTORY CHECK</div>', unsafe_allow_html=True)
-        st.markdown(
-            f'<div class="available">✓ Available: {_esc(", ".join(present) if present else "None of the required ingredients")}</div>',
-            unsafe_allow_html=True,
-        )
-        if missing:
-            st.markdown(f'<div class="missing">! Missing: {_esc(", ".join(missing))}</div>', unsafe_allow_html=True)
-            substitutions = recipe.get("substitutions") or {}
-            lines = [f"**{_esc(item)}:** try {_esc(substitutions[item])}" for item in missing if item in substitutions]
-            if lines:
-                st.markdown("**Possible substitutions**")
-                for line in lines:
-                    st.markdown(f"- {line}")
-        if uncertain:
-            st.warning("Check amounts: " + ", ".join(uncertain))
-        if result["status"] == "Cook now":
-            st.success("Cook now: the listed amounts fit your confirmed pantry.")
-        st.markdown("</div>", unsafe_allow_html=True)
+        show_meal_cost(recipe)
+        st.markdown("<br>", unsafe_allow_html=True)
+        # A bordered container, not a <div class="card"> opened and closed in separate calls, which
+        # renders as an empty box above the content.
+        with st.container(border=True):
+            st.markdown('<div class="small-note">INVENTORY CHECK</div>', unsafe_allow_html=True)
+            st.markdown(
+                f'<div class="available">✓ Available: {_esc(", ".join(present) if present else "None of the required ingredients")}</div>',
+                unsafe_allow_html=True,
+            )
+            if missing:
+                st.markdown(f'<div class="missing">! Missing: {_esc(", ".join(missing))}</div>', unsafe_allow_html=True)
+                substitutions = recipe.get("substitutions") or {}
+                lines = [f"**{_esc(item)}:** try {_esc(substitutions[item])}" for item in missing if item in substitutions]
+                if lines:
+                    st.markdown("**Possible substitutions**")
+                    for line in lines:
+                        st.markdown(f"- {line}")
+            if uncertain:
+                st.warning("Check amounts: " + ", ".join(uncertain))
+            if result["status"] == "Cook now":
+                st.success("Cook now: the listed amounts fit your confirmed pantry.")
 
         st.markdown("<br>", unsafe_allow_html=True)
         show_rating_form(recipe)
@@ -2389,16 +2439,22 @@ def show_recipe_details():
 
 
 def show_label_checks(recipe):
-    """Disputed ingredients warn until the user says they checked the brand they buy."""
-    labels = st.session_state.get("ingredient_labels") or {}
+    """Disputed ingredients warn until the user checks the brand they buy: by reading its package label
+    here, or by ticking that they checked it themselves."""
+    labels = with_product_checks(st.session_state.get("ingredient_labels") or {})
+    checks = st.session_state.get("product_checks") or {}
     acknowledged = set(st.session_state.get("acknowledged_labels") or [])
-    disputed = sorted({
-        normalize_name(name) for name in label_names(recipe)
-        if "disputed" in (labels.get(normalize_name(name)) or {}).values()
-    })
-    if not disputed:
+    names = sorted({normalize_name(name) for name in label_names(recipe) if str(name).strip()})
+    disputed = [name for name in names if "disputed" in (labels.get(name) or {}).values()]
+    checked = [name for name in names if name in checks]
+    if not disputed and not checked:
         return
-    with st.expander("Ingredients whose label depends on the brand"):
+    reading = st.session_state.get("label_reading")
+    with st.expander("Ingredients whose label depends on the brand", expanded=bool(reading)):
+        show_package_check(disputed, names, checks)
+        if not disputed:
+            return
+        st.markdown("**Or tick it yourself**")
         st.caption("Tick one once you have checked the product you buy. It stops warning you; nobody else is affected.")
         for name in disputed:
             checked = st.checkbox(f"I checked my {name}", value=name in acknowledged, key=f"ack_{name}")
@@ -2408,6 +2464,144 @@ def show_label_checks(recipe):
             elif not checked and name in acknowledged:
                 store.forget_acknowledgement(st.session_state.profile, name)
                 st.rerun()
+
+
+def show_package_check(disputed, names, checks):
+    """Read the ingredient list of the package the user buys, and keep the answer for this user."""
+    profile = st.session_state.profile
+    for name in [name for name in names if name in checks]:
+        check = checks[name]
+        settled = ", ".join(f"{FIELD_NAMES.get(field, field).lower()}: {value}" for field, value in check.labels.items())
+        c1, c2 = st.columns([4, 1])
+        c1.caption(f"✓ **{name}** is checked from your package"
+                   f"{' (' + check.product + ')' if check.product else ''} on {check.checked_at[:10]}. {settled}.")
+        if c2.button("Forget", key=f"forget_check_{name}", use_container_width=True):
+            store.forget_product_check(profile, name)
+            st.rerun()
+    st.markdown("**Check the package you buy**")
+    st.caption("Photograph or type its ingredient list. ChefNova finds the words that decide each question, "
+               "shows them to you, and uses the answer for you only.")
+    options = disputed + [name for name in names if name not in disputed]
+    target = st.selectbox("Ingredient", options, key="label_target")
+    product = st.text_input("Product (optional)", key="label_product", placeholder="e.g. the brand and product name")
+    photo = st.file_uploader("Photo of the ingredient list", type=["png", "jpg", "jpeg", "webp"], key="label_photo")
+    typed = st.text_area("Or type the ingredient list", key="label_text", height=90,
+                         placeholder="Ingredients: milk, salt, animal rennet. May contain traces of nuts.")
+    # Never disabled: typed text only reaches the app when the box loses focus, which this click does.
+    if st.button("Read the label", key="read_label"):
+        text = typed.strip()
+        if not text and photo is not None:
+            text = ocr_label_photo(photo)
+        elif not text:
+            st.warning("Add a photo of the ingredient list, or type it, first.")
+        if text:
+            with st.spinner("Reading the label…"):
+                result = read_label(
+                    text,
+                    (st.session_state.groq_api_key or "").strip() or os.getenv("GROQ_API_KEY"),
+                    (st.session_state.gemini_api_key or "").strip() or os.getenv("GEMINI_API_KEY"),
+                )
+            st.session_state.label_reading = {"name": target, "product": product.strip(), "text": text,
+                                              "reading": result}
+    pending = st.session_state.get("label_reading")
+    if not pending or pending["name"] != target:
+        return
+    result = pending["reading"]
+    if result.error:
+        st.info(result.error)
+    if result.labels:
+        st.dataframe(
+            pd.DataFrame([{"Question": FIELD_NAMES.get(field, field), "Answer": value,
+                           "Words on the label": result.evidence.get(field, "")}
+                          for field, value in result.labels.items()]),
+            hide_index=True, use_container_width=True,
+        )
+        unsettled = [FIELD_NAMES[field] for field in label_fields(current_constraints())
+                     if field in FIELD_NAMES and field not in result.labels]
+        if unsettled:
+            st.caption("This label did not settle: " + ", ".join(unsettled) + ". Your usual warning stays for those.")
+        c1, c2 = st.columns(2)
+        if c1.button(f"Use this for my {target}", type="primary", key="save_label_reading", use_container_width=True):
+            try:
+                store.save_product_check(profile, target, result.labels, result.evidence, pending["product"])
+            except SAVE_ERRORS as exc:
+                st.error(f"Nothing was saved. {describe_save_error(exc)}")
+                return
+            st.session_state.label_reading = None
+            st.toast(f"Saved. Recipes now use your {target}'s label. If it breaks a limit, they are hidden.")
+            st.rerun()
+        if c2.button("Discard", key="discard_label_reading", use_container_width=True):
+            st.session_state.label_reading = None
+            st.rerun()
+    with st.expander("Text that was read"):
+        st.text(pending["text"])
+
+
+def ocr_label_photo(photo):
+    """Text from a photo of an ingredient list, or "" with an error shown. Only text is sent to the AI."""
+    temp_path = None
+    try:
+        suffix = "." + photo.name.rsplit(".", 1)[-1].lower() if "." in photo.name else ".png"
+        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+            tmp.write(photo.getvalue())
+            temp_path = tmp.name
+        with st.spinner("Reading the photo…"):
+            text = extract_text_with_ocr(temp_path)
+    except Exception as exc:  # noqa: BLE001 - OCR may be missing or fail; typing still works
+        st.error(f"Could not read the photo ({type(exc).__name__}). Type the ingredient list instead.")
+        return ""
+    finally:
+        if temp_path:
+            Path(temp_path).unlink(missing_ok=True)
+    if not (text or "").strip():
+        st.error("No text was found in the photo. Try a closer, sharper photo, or type the list.")
+    return (text or "").strip()
+
+
+@st.cache_data(ttl=7 * 24 * 3600, show_spinner=False, max_entries=500)
+def cached_dish_photo(title, diet):
+    """Looked up once per title and diet per server, so reruns and other users reuse it."""
+    photo = find_photo(title, diet)
+    return None if photo is None else photo.__dict__
+
+
+def show_dish_photo(recipe):
+    """A real photo of a similar dish, clearly labelled, or nothing when no close match exists."""
+    if not dish_photos_enabled():
+        return
+    with st.spinner("Looking for a photo…"):
+        photo = cached_dish_photo(str(recipe.get("title") or ""), recipe.get("diet"))
+    if not photo:
+        return
+    st.image(photo["url"], use_container_width=True)
+    credit = f" · Photo: {_esc(photo['credit'])}" if photo["credit"] else ""
+    st.markdown(
+        f'<div class="small-note">Similar dish: {_esc(photo["name"])}, not this exact recipe{credit} · '
+        f'<a href="{_esc(photo["page"])}" target="_blank" rel="noopener">{_esc(photo["source"])}</a></div>',
+        unsafe_allow_html=True,
+    )
+
+
+def show_meal_cost(recipe):
+    """What the recipe costs from the user's own grocery prices; never a guess."""
+    cost = recipe_cost(recipe, st.session_state.inventory)
+    in_pantry = len(cost["priced"]) + len(cost["unpriced"])
+    # One HTML block: a <div class="card"> opened in one st.markdown call and closed in another
+    # renders as an empty box, because each call is its own element.
+    if cost["cost"] is None:
+        headline = '<div style="font-size:18px;font-weight:700;margin-top:8px;">No prices yet</div>'
+        notes = ["Prices come from your receipts, or type them in the Unit cost column on My Inventory."]
+    else:
+        headline = f'<div style="font-size:23px;font-weight:700;margin-top:8px;">≈ {money(cost["cost"])}</div>'
+        notes = [f"From your pantry, at the prices you paid · {len(cost['priced'])} of {in_pantry} pantry "
+                 f"ingredient{'s' if in_pantry != 1 else ''} priced."]
+        if cost["unpriced"]:
+            notes.append("No price or amount for: " + ", ".join(cost["unpriced"]) + ".")
+    if cost["to_buy"]:
+        notes.append(f"Plus {len(cost['to_buy'])} to buy: " + ", ".join(cost["to_buy"]) + ".")
+    body = "".join(f'<div class="small-note" style="margin-top:8px;">{_esc(note)}</div>' for note in notes)
+    st.markdown(f'<div class="card"><div class="small-note">WHAT IT COSTS YOU</div>{headline}{body}</div>',
+                unsafe_allow_html=True)
 
 
 def show_cooked_form(recipe):
@@ -2427,11 +2621,12 @@ def show_cooked_form(recipe):
         c1, c2 = st.columns(2)
         if c1.button("Update pantry and log it", type="primary", use_container_width=True):
             uses = [(row["Ingredient"], row["Unit"], float(row["Use"] or 0)) for row in edited.to_dict("records")]
+            cost = used_cost(uses, st.session_state.inventory)  # before the pantry changes
             try:
                 store.consume(st.session_state.profile, uses)
                 servings = recipe.get("servings")
                 store.record_cooked(st.session_state.profile, st.session_state.selected_recipe["recipe"],
-                                    servings=float(servings) if servings else None)
+                                    servings=float(servings) if servings else None, cost=cost)
             except SAVE_ERRORS as exc:
                 st.error(f"Nothing was changed. {describe_save_error(exc)}")
                 return
@@ -2622,13 +2817,22 @@ def show_saved_and_history():
         cooked = store.list_cooked(profile)
         if not cooked:
             st.info("When you choose I cooked this, the recipe is logged here.")
+        else:
+            week = week_summary(cooked)
+            line = f"**This week:** {week['meals']} meal{'s' if week['meals'] != 1 else ''} cooked"
+            if week["cost"] is not None:
+                priced = ("" if week["priced_meals"] == week["meals"]
+                          else f" ({week['priced_meals']} of them priced)")
+                line += f", about {money(week['cost'])} of groceries{priced}"
+            st.markdown(line + ".")
         ratings = {r.recipe_key: r for r in st.session_state.get("user_ratings") or []}
         for n, item in enumerate(cooked):
             rating = ratings.get(item.recipe_key)
             extra = f" · rated {rating.rating}" if rating else ""
             c1, c2 = st.columns([4, 1])
             c1.markdown(f"**{_esc(item.title)}**  \n<span class='small-note'>Cooked {item.at[:10]}"
-                        f"{' · ' + format(item.servings, 'g') + ' servings' if item.servings else ''}{extra}</span>",
+                        f"{' · ' + format(item.servings, 'g') + ' servings' if item.servings else ''}"
+                        f"{' · ' + money(item.cost) if item.cost is not None else ''}{extra}</span>",
                         unsafe_allow_html=True)
             if c2.button("Open", key=f"open_cooked_{n}", use_container_width=True):
                 st.session_state.details_return = "Saved & History"
@@ -2644,6 +2848,137 @@ def show_saved_and_history():
                               for r in ratings]),
                 hide_index=True, use_container_width=True,
             )
+
+
+# ---------- Plan my week ----------
+PLAN_POOL_LIMIT = 16
+
+
+def plan_pool():
+    """Recipes to plan from: extra ideas fetched on this page, the latest recommendations, and saved recipes."""
+    pool = list(st.session_state.get("plan_candidates") or [])
+    seen = {recipe_key(recipe.get("title")) for recipe in pool}
+    saved = [item.recipe for item in store.list_saved_recipes(st.session_state.profile)]
+    for recipe in [*(st.session_state.get("recommendation_candidates") or []), *saved]:
+        if recipe_key(recipe.get("title")) not in seen:
+            pool.append(recipe)
+            seen.add(recipe_key(recipe.get("title")))
+    return pool[:PLAN_POOL_LIMIT]
+
+
+def fetch_plan_ideas():
+    """Ask for more recipes, different from the ones already in the pool, under the same hard limits."""
+    pool = plan_pool()
+    constraints = current_constraints()
+    titles = ", ".join(str(recipe.get("title")) for recipe in pool if recipe.get("title"))
+    if titles:
+        constraints.request = (constraints.request + " " if constraints.request else "") + \
+            f"Suggest different dinners from these: {titles}."
+    result = recommend_recipes(
+        st.session_state.inventory,
+        constraints,
+        api_key=(st.session_state.gemini_api_key or "").strip() or None,
+        groq_api_key=(st.session_state.groq_api_key or "").strip() or None,
+        provider_cooldowns=st.session_state.setdefault("recipe_provider_cooldowns", {}),
+    )
+    st.session_state.plan_error = result.error
+    seen = {recipe_key(recipe.get("title")) for recipe in pool}
+    new = [recipe for recipe in result.candidates if recipe_key(recipe.get("title")) not in seen]
+    st.session_state.plan_candidates = [*pool, *new][:PLAN_POOL_LIMIT]
+    return len(new)
+
+
+def show_week_plan():
+    profile = st.session_state.profile
+    st.markdown('<div class="page-title">Plan My Week</div>', unsafe_allow_html=True)
+    st.markdown('<div class="page-subtitle">A few dinners that use up what expires first, '
+                'with one shopping list for the rest.</div>', unsafe_allow_html=True)
+    if not st.session_state.confirmed:
+        st.warning("Confirm your inventory first so the plan uses what you actually have.")
+        if st.button("Go to My Inventory", key="plan_to_inventory"):
+            st.session_state.page = "My Inventory"
+            st.rerun()
+        return
+    soon = use_soon_items()
+    if soon:
+        st.markdown("🕒 **Use soon:** " + ", ".join(
+            f"{row['Ingredient']} ({'today' if days_left(row) == 0 else str(days_left(row)) + ' d'})" for row in soon))
+    else:
+        st.caption("Nothing in your pantry expires within 3 days. Add expiry dates on My Inventory, "
+                   "and the plan will use that food first.")
+    c1, c2 = st.columns([2, 1])
+    nights = c1.slider("Dinners to plan", min_value=2, max_value=5, value=3, key="plan_nights")
+    pool = plan_pool()
+    with c2:
+        st.markdown("<div style='height:28px;'></div>", unsafe_allow_html=True)
+        if st.button("Get more recipe ideas" if pool else "Get recipe ideas", use_container_width=True,
+                     key="plan_fetch"):
+            with st.spinner("Asking for more dinners…"):
+                added = fetch_plan_ideas()
+            if added:
+                st.toast(f"Added {added} new idea{'s' if added != 1 else ''}.")
+            st.rerun()
+    if st.session_state.get("plan_error"):
+        st.error(st.session_state.plan_error)
+    if not pool:
+        st.info("The plan is built from recipe ideas and your saved recipes that pass your diet, time and avoid "
+                "limits. Get some ideas, or save recipes you like, to start.")
+        return
+    constraints = current_constraints()
+    cards = rank_recipes(pool, constraints, st.session_state.inventory, recipe_labels(pool, constraints))
+    if not cards:
+        st.info("None of the ideas so far pass your limits. Get more ideas, or change your filters on Get Recipe.")
+        return
+    st.caption(f"Planning from {len(cards)} recipe{'s' if len(cards) != 1 else ''} that pass your limits. "
+               "Each night counts only what the nights before it leave in your pantry.")
+    plan = plan_week([card["recipe"] for card in cards], st.session_state.inventory,
+                     [row["Ingredient"] for row in soon], nights)
+    total, priced_nights = 0.0, 0
+    for n, night in enumerate(plan["nights"], start=1):
+        recipe = night["recipe"]
+        cost = recipe_cost(recipe, st.session_state.inventory)
+        if cost["cost"] is not None:
+            total += cost["cost"]
+            priced_nights += 1
+        with st.container(border=True):
+            left, right = st.columns([4, 1])
+            details = [_time_label(recipe), recipe.get("diet") or "diet not listed"]
+            if cost["cost"] is not None:
+                details.append(f"≈ {money(cost['cost'])} from your pantry")
+            left.markdown(f"**Night {n} · {_esc(recipe.get('emoji') or '🍽️')} {_esc(recipe.get('title'))}**  \n"
+                          f"<span class='small-note'>{_esc(' · '.join(details))}</span>", unsafe_allow_html=True)
+            if night["uses_soon"]:
+                left.markdown(f'<span class="soon-badge">🕒 Uses {_esc(", ".join(night["uses_soon"]))}</span>',
+                              unsafe_allow_html=True)
+            buy = ", ".join(line["name"] for line in night["to_buy"])
+            left.caption(f"To buy: {buy}" if buy else "Nothing to buy for this one.")
+            if right.button("Open", key=f"plan_open_{n}", use_container_width=True):
+                st.session_state.details_return = "Plan My Week"
+                open_recipe(recipe)
+                st.rerun()
+    if len(plan["nights"]) < nights:
+        count = len(plan["nights"])
+        st.caption(f"Only {count} recipe{'s pass' if count != 1 else ' passes'} your limits so far. "
+                   "Get more ideas for a longer plan.")
+    if plan["unused_soon"]:
+        st.warning("This plan does not use: " + ", ".join(plan["unused_soon"]) +
+                   ". Get more ideas, or ask for them on Get Recipe.")
+    elif soon:
+        st.success("Everything that expires soon is used by this plan.")
+    if priced_nights:
+        st.markdown(f"**Pantry food used:** about {money(total)}"
+                    + (f" for the {priced_nights} priced dinners." if priced_nights != len(plan["nights"]) else "."))
+    st.markdown('<div class="section-title">Shopping for the plan</div>', unsafe_allow_html=True)
+    if not plan["shopping"]:
+        st.caption("Nothing to buy: the plan uses only what you have.")
+        return
+    st.dataframe(pd.DataFrame([{"Item": line["name"],
+                                "Amount": "" if line["quantity"] is None else f"{line['quantity']:g} {line['unit']}".strip(),
+                                "For": line["note"].removeprefix("for ")} for line in plan["shopping"]]),
+                 hide_index=True, use_container_width=True)
+    if st.button(f"🛒 Add {len(plan['shopping'])} to shopping list", key="plan_to_shopping", type="primary"):
+        store.add_shopping_items(profile, [ShoppingItemCreate(**line) for line in plan["shopping"]])
+        st.toast("Added the plan's shopping to your list.")
 
 
 # ---------- Account ----------
@@ -2697,10 +3032,28 @@ def show_account():
                         except (ValueError, LoginLockedError) as exc:
                             st.error(str(exc))
 
+    checks = store.list_product_checks(profile)
+    if checks:
+        with st.container(border=True):
+            st.markdown("**Packages you checked**")
+            st.caption("These answers come from package labels you read, and apply to you only. A recipe that one "
+                       "of them rules out stays hidden; forget the check to see it again with the usual warning.")
+            for check in checks:
+                settled = ", ".join(f"{FIELD_NAMES.get(field, field).lower()}: {value}"
+                                    for field, value in check.labels.items())
+                c1, c2 = st.columns([4, 1])
+                c1.markdown(f"**{_esc(check.name)}**{' · ' + _esc(check.product) if check.product else ''}  \n"
+                            f"<span class='small-note'>{_esc(settled)} · checked {check.checked_at[:10]}</span>",
+                            unsafe_allow_html=True)
+                if c2.button("Forget", key=f"account_forget_{check.name}", use_container_width=True):
+                    store.forget_product_check(profile, check.name)
+                    st.rerun()
+
     with st.container(border=True):
         st.markdown("**Your data**")
         st.caption("Download everything ChefNova stores about you: account, preferences, pantry, shopping list, "
-                   "saved and cooked recipes, ratings, and reports. Your password and API keys are not included.")
+                   "saved and cooked recipes, ratings, checked packages, and reports. "
+                   "Your password and API keys are not included.")
         st.download_button(
             "Download my data (JSON)",
             json.dumps(store.export_user(profile), indent=2, ensure_ascii=False),
@@ -2859,6 +3212,8 @@ elif st.session_state.page == "Recipe Details":
     show_recipe_details()
 elif st.session_state.page == "Cook":
     show_cook_mode()
+elif st.session_state.page == "Plan My Week":
+    show_week_plan()
 elif st.session_state.page == "Shopping List":
     show_shopping_list()
 elif st.session_state.page == "Saved & History":

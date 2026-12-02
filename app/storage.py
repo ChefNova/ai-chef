@@ -39,6 +39,7 @@ from app.storage_models import (
     PantryRecord,
     Preferences,
     PreferencesUpdate,
+    ProductCheck,
     Rating,
     SavedRecipe,
     ShoppingItem,
@@ -228,6 +229,28 @@ def _end_user_tables(pk: str, ref: str, real: str, now: str) -> tuple[str, ...]:
     )
 
 
+def _kitchen_tables(ref: str, real: str, now: str) -> tuple[str, ...]:
+    """Extension 2: what groceries cost, what a cooked meal cost, and package labels a user checked."""
+    strict = " STRICT" if "INTEGER" in ref else ""
+    return (
+        # Price per one of the row's own unit, from the receipt or typed by the user. NULL = unknown.
+        f"ALTER TABLE pantry_items ADD COLUMN unit_cost {real} CHECK (unit_cost IS NULL OR unit_cost >= 0)",
+        f"ALTER TABLE cooked_recipes ADD COLUMN cost {real}",
+        # One user's reading of the package they buy. It overrides the shared label for that user only.
+        f"""
+        CREATE TABLE product_checks (
+            user_id {ref},
+            name TEXT NOT NULL CHECK (length(name) > 0),
+            labels TEXT NOT NULL,
+            evidence TEXT NOT NULL DEFAULT '',
+            product TEXT NOT NULL DEFAULT '',
+            checked_at TEXT NOT NULL DEFAULT ({now}),
+            PRIMARY KEY (user_id, name)
+        ){strict}
+        """,
+    )
+
+
 # Each entry upgrades the schema by one version. Add new entries. Never edit one that has
 # shipped, because existing databases have already applied it.
 MIGRATIONS: tuple[tuple[str, ...], ...] = (
@@ -317,6 +340,8 @@ EXTENSIONS: tuple[tuple[str, ...], ...] = (
         real="REAL",
         now=_NOW,
     ),
+    # Grocery prices and meal cost; package labels checked by the user.
+    _kitchen_tables(ref="INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE", real="REAL", now=_NOW),
 )
 _EXTENSION_TABLE = "chefnova_extensions"
 
@@ -404,6 +429,11 @@ PG_EXTENSIONS: tuple[tuple[str, ...], ...] = (
         ),
         *(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY" for table in _NEW_TABLES),
     ),
+    (
+        *_kitchen_tables(ref="BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE", real="DOUBLE PRECISION",
+                         now=_PG_NOW),
+        "ALTER TABLE product_checks ENABLE ROW LEVEL SECURITY",
+    ),
 )
 assert len(PG_EXTENSIONS) == len(EXTENSIONS), "Every SQLite extension needs a Postgres twin."
 # An early build of this branch stored the first extension as core version 4. Such a database is read
@@ -482,6 +512,19 @@ def _new_code() -> str:
 def _code_hash(code: str) -> str:
     cleaned = re.sub(r"[\s-]", "", str(code)).upper()
     return hashlib.sha256(cleaned.encode()).hexdigest()
+
+
+def _merged_unit_cost(have: float, have_cost: float | None, added: float, added_in_row_unit: float,
+                      added_cost: float | None) -> float | None:
+    """Price per row unit after adding `added` (in its own unit, priced per that unit) to a row holding
+    `have`. Both priced: the average weighted by amount. One priced: that price. Neither: unknown."""
+    added_total = None if added_cost is None else added_cost * added
+    added_per_row_unit = None if added_total is None or added_in_row_unit <= 0 else added_total / added_in_row_unit
+    if have_cost is None or have <= 0:
+        return None if added_per_row_unit is None else round(added_per_row_unit, 6)
+    if added_per_row_unit is None:
+        return have_cost
+    return round((have * have_cost + added_total) / (have + added_in_row_unit), 6)
 
 
 def _recipe_json(recipe: dict) -> str:
@@ -898,13 +941,13 @@ class PantryStore:
                 row = existing.get(key)
                 if row is None:
                     self._insert_item(conn, user_id, item)
-                elif (row["name"], row["quantity"], row["unit"], row["expires_on"]) != (
-                    item.name, item.quantity, item.unit, _iso(item.expires_on)
+                elif (row["name"], row["quantity"], row["unit"], row["expires_on"], row["unit_cost"]) != (
+                    item.name, item.quantity, item.unit, _iso(item.expires_on), item.unit_cost
                 ):
                     conn.execute(
-                        f"""UPDATE pantry_items SET name = ?, quantity = ?, unit = ?, expires_on = ?, updated_at = {_NOW}
-                        WHERE id = ?""",
-                        (item.name, item.quantity, item.unit, _iso(item.expires_on), row["id"]),
+                        f"""UPDATE pantry_items SET name = ?, quantity = ?, unit = ?, expires_on = ?, unit_cost = ?,
+                        updated_at = {_NOW} WHERE id = ?""",
+                        (item.name, item.quantity, item.unit, _iso(item.expires_on), item.unit_cost, row["id"]),
                     )
             return self._list_pantry(conn, user_id)
 
@@ -1202,12 +1245,16 @@ class PantryStore:
         return [SavedRecipe(recipe_key=r["recipe_key"], title=r["title"], recipe=json.loads(r["recipe_json"]),
                             at=r["saved_at"]) for r in rows]
 
-    def record_cooked(self, username: str, recipe: dict, servings: float | None = None) -> None:
+    def record_cooked(self, username: str, recipe: dict, servings: float | None = None,
+                      cost: float | None = None) -> None:
+        """Log a cooked recipe. cost is what its pantry ingredients cost, when their prices are known."""
         title = str(recipe.get("title") or "Untitled recipe")
         with self._transaction(write=True) as conn:
             conn.execute(
-                "INSERT INTO cooked_recipes (user_id, recipe_key, title, recipe_json, servings) VALUES (?, ?, ?, ?, ?)",
-                (self._user_id(conn, username), recipe_key(title), title, _recipe_json(recipe), servings),
+                "INSERT INTO cooked_recipes (user_id, recipe_key, title, recipe_json, servings, cost) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (self._user_id(conn, username), recipe_key(title), title, _recipe_json(recipe), servings,
+                 None if cost is None else round(float(cost), 2)),
             )
 
     def list_cooked(self, username: str, limit: int = 100) -> list[SavedRecipe]:
@@ -1217,7 +1264,7 @@ class PantryStore:
                 (self._user_id(conn, username), int(limit)),
             ).fetchall()
         return [SavedRecipe(recipe_key=r["recipe_key"], title=r["title"], recipe=json.loads(r["recipe_json"]),
-                            at=r["cooked_at"], servings=r["servings"]) for r in rows]
+                            at=r["cooked_at"], servings=r["servings"], cost=r["cost"]) for r in rows]
 
     def rate_recipe(self, username: str, title: str, rating: str, tags: Iterable[str] = ()) -> None:
         if rating not in RATINGS:
@@ -1357,6 +1404,38 @@ class PantryStore:
                                 (self._user_id(conn, username),)).fetchall()
         return [row["name"] for row in rows]
 
+    # ---------- Package labels the user checked ----------
+    def save_product_check(self, username: str, name: str, labels: dict[str, str],
+                           evidence: dict[str, str] | None = None, product: str = "") -> None:
+        """The user's reading of a package's ingredient list. For this user only, it replaces the
+        shared label of that ingredient name in every field it answers."""
+        clean = {field: value for field, value in labels.items() if field in ALL_LABEL_FIELDS and value in LABEL_VALUES}
+        if not clean:
+            raise ValueError("A product check needs at least one yes, no, or disputed answer.")
+        notes = {field: str(text)[:200] for field, text in (evidence or {}).items() if field in clean and text}
+        with self._transaction(write=True) as conn:
+            conn.execute(
+                f"""
+                INSERT INTO product_checks (user_id, name, labels, evidence, product) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT (user_id, name) DO UPDATE SET labels = excluded.labels, evidence = excluded.evidence,
+                    product = excluded.product, checked_at = {_NOW}
+                """,
+                (self._user_id(conn, username), normalize_name(name), json.dumps(clean, sort_keys=True),
+                 json.dumps(notes, sort_keys=True), str(product or "")[:120]),
+            )
+
+    def list_product_checks(self, username: str) -> list[ProductCheck]:
+        with self._transaction() as conn:
+            rows = conn.execute("SELECT * FROM product_checks WHERE user_id = ? ORDER BY name",
+                                (self._user_id(conn, username),)).fetchall()
+        return [ProductCheck(name=r["name"], labels=json.loads(r["labels"]), evidence=json.loads(r["evidence"] or "{}"),
+                             product=r["product"], checked_at=r["checked_at"]) for r in rows]
+
+    def forget_product_check(self, username: str, name: str) -> None:
+        with self._transaction(write=True) as conn:
+            conn.execute("DELETE FROM product_checks WHERE user_id = ? AND name = ?",
+                         (self._user_id(conn, username), normalize_name(name)))
+
     # ---------- Export ----------
     def export_user(self, username: str) -> dict:
         """Everything stored about one account, for the user to download. No password hash or codes."""
@@ -1371,6 +1450,7 @@ class PantryStore:
             "cooked_recipes": [item.model_dump() for item in self.list_cooked(username, limit=10_000)],
             "ratings": [item.model_dump() for item in self.list_ratings(username)],
             "checked_ingredient_labels": self.list_acknowledged(username),
+            "checked_products": [check.model_dump() for check in self.list_product_checks(username)],
             "diet_reports": [report.model_dump(exclude={"username"}) for report in self.list_diet_reports(None)
                              if report.username == normalize_username(username)],
         }
@@ -1429,18 +1509,20 @@ class PantryStore:
     def _insert_item(conn: sqlite3.Connection, user_id: int, item: PantryItemCreate) -> int:
         return conn.execute(
             """
-            INSERT INTO pantry_items (user_id, name, normalized_name, quantity, unit, normalized_unit, expires_on)
-            VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id
+            INSERT INTO pantry_items (user_id, name, normalized_name, quantity, unit, normalized_unit, expires_on,
+                                      unit_cost)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
             """,
             (user_id, item.name, normalize_name(item.name), item.quantity, item.unit, normalize_name(item.unit),
-             _iso(getattr(item, "expires_on", None))),
+             _iso(getattr(item, "expires_on", None)), getattr(item, "unit_cost", None)),
         ).fetchone()["id"]
 
     def _add_or_merge(self, conn: sqlite3.Connection, user_id: int, item: PantryItemCreate) -> tuple[PantryItem, bool]:
         """Add to the row with the same name and unit, else to one whose unit converts (1 lb onto 200 g),
         else insert. A merged row keeps the earlier of the two expiry dates."""
         rows = conn.execute(
-            "SELECT id, unit, normalized_unit, expires_on FROM pantry_items WHERE user_id = ? AND normalized_name = ?",
+            "SELECT id, quantity, unit, normalized_unit, expires_on, unit_cost FROM pantry_items "
+            "WHERE user_id = ? AND normalized_name = ?",
             (user_id, normalize_name(item.name)),
         ).fetchall()
         target, amount = None, item.quantity
@@ -1458,12 +1540,14 @@ class PantryStore:
             item_id = self._insert_item(conn, user_id, item)
             return self._require_item(conn, user_id, item_id), True
         expires = min(filter(None, (target["expires_on"], _iso(getattr(item, "expires_on", None)))), default=None)
+        cost = _merged_unit_cost(target["quantity"], target["unit_cost"], item.quantity, amount,
+                                 getattr(item, "unit_cost", None))
         # ROUND keeps binary float noise out of the table, such as 0.1 + 0.2 = 0.30000000000000004.
         conn.execute(
             # The NUMERIC cast is a no-op for SQLite; Postgres only rounds NUMERIC to a number of places.
             f"""UPDATE pantry_items SET quantity = ROUND(CAST(quantity + ? AS NUMERIC), 6), expires_on = ?,
-            updated_at = {_NOW} WHERE id = ?""",
-            (amount, expires, target["id"]),
+            unit_cost = ?, updated_at = {_NOW} WHERE id = ?""",
+            (amount, expires, cost, target["id"]),
         )
         return self._require_item(conn, user_id, target["id"]), False
 

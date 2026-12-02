@@ -88,6 +88,8 @@ class PantryItemCreate(BaseModel):
     quantity: Quantity
     unit: Unit = DEFAULT_UNIT
     expires_on: date | None = None
+    # Price paid for one of `unit`, when known (from the receipt line or typed by the user).
+    unit_cost: float | None = Field(default=None, ge=0)
 
 
 class PantryItemUpdate(BaseModel):
@@ -126,6 +128,17 @@ class PantryRecord(PantryItem):
     """
 
     expires_on: str | None = None
+    unit_cost: float | None = None
+
+
+class ProductCheck(BaseModel):
+    """A package label one user read: label answers per field, the words that decided each, and when."""
+
+    name: str
+    labels: dict[str, str]
+    evidence: dict[str, str] = {}
+    product: str = ""
+    checked_at: str
 
 
 class Preferences(BaseModel):
@@ -192,6 +205,7 @@ class SavedRecipe(BaseModel):
     recipe: dict
     at: str
     servings: float | None = None
+    cost: float | None = None
 
 
 class Rating(BaseModel):

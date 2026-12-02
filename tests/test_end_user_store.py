@@ -148,7 +148,8 @@ def test_older_code_writes_still_work_on_an_extended_database(store):
 def test_a_database_from_the_early_build_is_set_back_to_core_version_3(tmp_path):
     path = tmp_path / "early.db"
     conn = sqlite3.connect(path)
-    for number, statements in enumerate((*storage.MIGRATIONS, *storage.EXTENSIONS), start=1):
+    # The early build had only the first extension, numbered as core version 4.
+    for number, statements in enumerate((*storage.MIGRATIONS, storage.EXTENSIONS[0]), start=1):
         for statement in statements:
             conn.execute(statement)
         conn.execute(f"PRAGMA user_version = {number}")  # the early build numbered the extension 4
@@ -159,7 +160,7 @@ def test_a_database_from_the_early_build_is_set_back_to_core_version_3(tmp_path)
     upgraded.save_recipe("me", {"title": "Bowl"})
     with sqlite3.connect(path) as conn:
         assert conn.execute("PRAGMA user_version").fetchone()[0] == 3
-        assert conn.execute(f"SELECT version FROM {storage._EXTENSION_TABLE}").fetchone()[0] == 1
+        assert conn.execute(f"SELECT version FROM {storage._EXTENSION_TABLE}").fetchone()[0] == len(storage.EXTENSIONS)
     storage.PantryStore(path)  # opening again changes nothing
 
 

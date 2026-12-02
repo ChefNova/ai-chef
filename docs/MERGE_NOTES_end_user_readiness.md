@@ -25,7 +25,10 @@ when the team decides to.
 The new tables and columns are an *extension*, not a new core schema version:
 
 - The core version stays **3**: `PRAGMA user_version` on SQLite, `chefnova_schema` on Supabase.
-- New tables and columns are tracked separately in a `chefnova_extensions` table.
+- New tables and columns are tracked separately in a `chefnova_extensions` table, now at version 2:
+  - Extension 1: accounts, expiry, saved and cooked recipes, ratings, the shopping list, and more needs.
+  - Extension 2: `pantry_items.unit_cost`, `cooked_recipes.cost`, and the per-user `product_checks` table
+    (package labels a user read).
 - Every change is additive: new tables, plus nullable or defaulted columns.
 - New Supabase tables get row-level security, like the existing ones.
 

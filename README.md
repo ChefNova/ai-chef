@@ -50,7 +50,11 @@ Accounts use a username and password (salted scrypt hash) or Google sign-in, and
 - **More dietary needs:** halal, kosher, gluten-free, dairy-free and low-sodium. Each is checked against saved per-ingredient labels.
   - New names are labeled twice, and any disagreement is marked "disputed".
   - A disputed ingredient warns until you mark that you checked your brand.
+  - **Check the package you buy:** photograph or type its ingredient list. Code scans it for words that settle each question on their own, such as "animal rennet", "gelatine", or "may contain peanuts". The AI reads the rest and must quote the label; a "yes" whose quote is not on the label becomes "disputed". You see the words behind each answer, and the result applies to your account only.
   - Users can report a recipe that broke their diet; reviewers fix the label on a Label review page.
+- **What meals cost:** prices are read from each receipt line and can be typed or corrected in the pantry. Each recipe shows what its pantry ingredients cost at the prices you paid, and lists what it could not price. Cooked meals keep their cost, and the history shows the week's total.
+- **Dish photos:** a recipe page shows a real photo of a similar dish from TheMealDB or Wikimedia Commons, labelled "Similar dish" with its credit. A photo appears only when the dish's name sits inside the recipe's title, and a vegetarian or vegan recipe never shows a photo of a dish with meat in it. Only the recipe title is sent; set `CHEFNOVA_DISH_PHOTOS=0` to turn lookups off.
+- **Plan my week:** pick 2–5 dinners. Each night takes the recipe that uses the most food about to expire, counting only what the nights before it leave in the pantry. You get one shopping list for the plan, and the plan names any expiring food it could not use.
 - **Your account:**
   - Email verification and password reset by emailed code.
   - Sign-in lockout after repeated failures.
@@ -89,7 +93,7 @@ docs/
     track_b/                    benchmark dataset, protocol, raw results, manual review
     track_b/annotation/         blind sheet and guide for a second annotator
   figures/                    report figures: charts, architecture and schema diagrams
-tests/                      pytest suite (336 tests)
+tests/                      pytest suite (370 tests)
 validation/
   track_b/                    Experiments 1–4 (benchmark, saved labels, charts, agreement)
   extraction/                 Experiment 5 (synthetic receipts, typed lists, voice)

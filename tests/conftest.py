@@ -23,6 +23,8 @@ def isolated_database(tmp_path, monkeypatch):
     # A Supabase URL in app/.env must never receive test data. Set empty rather than removed:
     # load_dotenv never overrides a variable that exists, so child processes stay on SQLite too.
     monkeypatch.setenv("CHEFNOVA_DATABASE_URL", "")
+    # Recipe pages look up a photo online; tests stay offline.
+    monkeypatch.setenv("CHEFNOVA_DISH_PHOTOS", "0")
     return path
 
 
