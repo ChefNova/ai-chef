@@ -183,7 +183,7 @@ def test_prompt_includes_pantry_and_hard_filters():
     prompt = seen[0]
     data = json.loads(prompt)
     assert data["pantry"] == [{"ingredient": "Spinach", "quantity": 1, "unit": "bag"}]
-    assert data["hard_constraints"] == {"diet": "Vegan", "dietary_needs": [], "max_minutes": 20, "avoid": ["peanut"]}
+    assert data["hard_constraints"] == {"diet": "Vegan", "max_minutes": 20, "avoid": ["peanut"]}
     assert data["preferences"]["meal_request"] == "a quick bowl"
     assert "not-a-real-key" not in prompt
 

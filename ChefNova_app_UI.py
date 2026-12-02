@@ -1091,10 +1091,11 @@ NO_TIME_LIMIT = "No limit"
 MAX_TIME_CHOICES = [label_from_minutes(minutes) for minutes in MAX_MINUTES_CHOICES] + [NO_TIME_LIMIT]
 SAVE_ERRORS = (StorageError, ValidationError, sqlite3.Error)
 
-# Demo rows for a brand-new profile, only when CHEFNOVA_DEMO_PANTRY=1 (a class demo). Real users start
-# empty and pick their staples in onboarding. An emptied pantry stays empty either way.
+# The starter rows of a brand-new profile, as before, so the public demo is unchanged. A real-user
+# deployment sets CHEFNOVA_DEMO_PANTRY=0: accounts then start empty and pick staples in onboarding.
+# An emptied pantry stays empty either way.
 def starter_items():
-    return STARTER_ITEMS if os.getenv("CHEFNOVA_DEMO_PANTRY", "").strip() == "1" else []
+    return [] if os.getenv("CHEFNOVA_DEMO_PANTRY", "").strip() == "0" else STARTER_ITEMS
 
 
 STARTER_ITEMS = [
@@ -1302,11 +1303,12 @@ def load_saved_state():
     profile = st.session_state.profile
     store.ensure_user(profile, seed_items=starter_items())
 
-    rows = [
-        {"Ingredient": item.name, "Quantity": clean_number(item.quantity, 0), "Unit": item.unit,
-         "Expires": item.expires_on}
-        for item in store.list_pantry(profile)
-    ]
+    rows = []
+    for item in store.list_pantry(profile):
+        row = {"Ingredient": item.name, "Quantity": clean_number(item.quantity, 0), "Unit": item.unit}
+        if item.expires_on:
+            row["Expires"] = item.expires_on  # Only when set, so undated rows keep their original shape.
+        rows.append(row)
     if rows != st.session_state.get("inventory"):
         st.session_state.inventory = rows
         st.session_state.confirmed = False

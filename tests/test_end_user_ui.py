@@ -15,9 +15,11 @@ ME = "google-test-user"
 
 @pytest.fixture(autouse=True)
 def plain_environment(monkeypatch):
-    for name in ("GEMINI_API_KEY", "GROQ_API_KEY", "CHEFNOVA_DEMO_PANTRY", "CHEFNOVA_MAIL_BACKEND",
-                 "CHEFNOVA_SMTP_HOST", "CHEFNOVA_ADMIN_USERS"):
+    for name in ("GEMINI_API_KEY", "GROQ_API_KEY", "CHEFNOVA_MAIL_BACKEND", "CHEFNOVA_SMTP_HOST",
+                 "CHEFNOVA_ADMIN_USERS"):
         monkeypatch.delenv(name, raising=False)
+    # A real-user deployment: no demo pantry. The demo default is covered in test_ui_persistence.py.
+    monkeypatch.setenv("CHEFNOVA_DEMO_PANTRY", "0")
 
 
 def session(page=None, onboarded=True):

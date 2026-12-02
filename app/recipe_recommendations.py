@@ -184,8 +184,10 @@ def build_prompt(pantry: list[dict], constraints: Constraints) -> str:
              "unit": str(row.get("Unit", ""))}
             for row in pantry if str(row.get("Ingredient", "")).strip()
         ],
-        "hard_constraints": {"diet": constraints.diet, "dietary_needs": constraints.needs,
-                             "max_minutes": constraints.max_minutes, "avoid": constraints.avoid},
+        "hard_constraints": {"diet": constraints.diet, "max_minutes": constraints.max_minutes,
+                             "avoid": constraints.avoid,
+                             # Only when chosen, so a request without extra needs is sent exactly as before.
+                             **({"dietary_needs": constraints.needs} if constraints.needs else {})},
         "preferences": {"cuisine": constraints.cuisine, "priority": constraints.priority,
                         "high_protein": constraints.high_protein, "meal_request": constraints.request,
                         "use_soon": constraints.use_soon[:10], "liked_recipes": constraints.loved[:5],

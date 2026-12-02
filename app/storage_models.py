@@ -115,9 +115,17 @@ class PantryItem(BaseModel):
     name: str
     quantity: float
     unit: str
-    expires_on: str | None = None
     created_at: str
     updated_at: str
+
+
+class PantryRecord(PantryItem):
+    """A pantry row as the store returns it: PantryItem plus its optional expiry date.
+
+    The REST API keeps answering with PantryItem, so its JSON is unchanged.
+    """
+
+    expires_on: str | None = None
 
 
 class Preferences(BaseModel):

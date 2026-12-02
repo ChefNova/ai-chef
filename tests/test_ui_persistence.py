@@ -30,8 +30,6 @@ SESSION_ONLY_KEY = "AIzaSECRET-session-only-key"
 def no_ambient_keys(monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
-    # These tests use the documented demo pantry; real users start empty (see test_onboarding.py).
-    monkeypatch.setenv("CHEFNOVA_DEMO_PANTRY", "1")
 
 
 # A signed-in Google account is stored under "google-<sub>".
@@ -127,7 +125,7 @@ def test_adding_to_a_saved_item_adds_the_quantities():
     click(session, "My Inventory")
     click(session, "Add reviewed items")
     rice = [row for row in new_session().session_state["inventory"] if row["Ingredient"] == "Rice"]
-    assert rice == [{"Ingredient": "Rice", "Quantity": 3, "Unit": "cups", "Expires": None}]
+    assert rice == [{"Ingredient": "Rice", "Quantity": 3, "Unit": "cups"}]
 
 
 def test_pantry_table_edits_are_there_in_the_next_session(monkeypatch):

@@ -87,7 +87,7 @@ docs/
   FINAL_REPORT.md             final report
   study_materials/track_b/    benchmark dataset, protocol, raw results, manual review
   figures/                    charts used in the report
-tests/                      pytest suite (316 tests)
+tests/                      pytest suite (330 tests)
 validation/
   track_b/                    Experiments 1–4 (benchmark, saved labels, charts)
   extraction/                 Experiment 5 (synthetic receipts, typed lists, voice)

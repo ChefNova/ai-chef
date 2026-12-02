@@ -94,7 +94,7 @@ Row-level security is turned on for every ChefNova table, with no policies, so S
 
 - **Email.** Verification codes and password-reset codes need an SMTP server. Set `CHEFNOVA_SMTP_HOST`, `CHEFNOVA_SMTP_PORT` (587 for STARTTLS, 465 for SSL), `CHEFNOVA_SMTP_USER`, `CHEFNOVA_SMTP_PASSWORD`, and optionally `CHEFNOVA_MAIL_FROM`. Without them, the app says email is not set up and never pretends a code was sent. For local development, `CHEFNOVA_MAIL_BACKEND=console` prints each email, code included, to the server log.
 - **Reviewers.** `CHEFNOVA_ADMIN_USERS=alice,bob` lets those usernames open **Label review**, where they see user reports of recipes that broke a diet and can save a human label for any ingredient. A human label is never overwritten by the AI.
-- **Demo pantry.** `CHEFNOVA_DEMO_PANTRY=1` gives each new account the six starter items. Without it, new accounts start empty and choose staples during onboarding.
+- **Demo pantry.** By default each new account gets the six starter items, as the public demo always has. For real users set `CHEFNOVA_DEMO_PANTRY=0`: new accounts then start empty and choose staples during onboarding.
 
 On Streamlit Community Cloud, put these as root-level keys in *App settings → Secrets*; root-level secrets are also available to the app as environment variables.
 

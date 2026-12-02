@@ -115,6 +115,65 @@ def test_accounts_made_before_onboarding_existed_are_not_asked(tmp_path):
     assert upgraded.get_preferences("old-timer").needs == []
 
 
+# ---------- The deployed (older) code keeps working on an extended database ----------
+def test_the_core_schema_version_is_unchanged_so_older_code_still_opens_the_database(store):
+    with sqlite3.connect(store.path) as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == len(storage.MIGRATIONS) == 3
+        assert conn.execute(f"SELECT version FROM {storage._EXTENSION_TABLE}").fetchone()[0] == len(storage.EXTENSIONS)
+
+
+def test_older_code_writes_still_work_on_an_extended_database(store):
+    """The exact statements the cp4-track-b-evaluation build runs, on a database this build extended."""
+    with sqlite3.connect(store.path) as conn:
+        conn.execute("PRAGMA foreign_keys = ON")
+        user_id = conn.execute("INSERT INTO users (username, password_hash, email) VALUES ('old', NULL, NULL) RETURNING id").fetchone()[0]
+        conn.execute("""INSERT INTO user_preferences (user_id, diet, cuisine, max_minutes, priority, high_protein)
+                        VALUES (?, 'Vegan', 'Any', 20, 'Fastest', 0)""", (user_id,))
+        conn.execute("""INSERT INTO pantry_items (user_id, name, normalized_name, quantity, unit, normalized_unit)
+                        VALUES (?, 'Rice', 'rice', 2, 'cup', 'cup')""", (user_id,))
+        conn.execute("""INSERT INTO ingredient_labels (name, non_vegetarian, non_vegan, contains_peanut, source, model)
+                        VALUES ('lard', 'yes', 'yes', 'no', 'llm', 'm')
+                        ON CONFLICT (name) DO UPDATE SET non_vegetarian = excluded.non_vegetarian,
+                            non_vegan = excluded.non_vegan, contains_peanut = excluded.contains_peanut,
+                            source = excluded.source, model = excluded.model
+                        WHERE ingredient_labels.source = 'llm' OR excluded.source = 'human'""")
+        conn.commit()
+    # And this build reads what the older code wrote, with the new fields at their defaults.
+    assert store.list_pantry("old")[0].expires_on is None
+    assert store.get_preferences("old").needs == []
+    assert store.get_account("old")["onboarded"] is False
+    assert store.get_ingredient_labels(["lard"]) == {"lard": {"non_vegetarian": "yes", "non_vegan": "yes", "contains_peanut": "no"}}
+
+
+def test_a_database_from_the_early_build_is_set_back_to_core_version_3(tmp_path):
+    path = tmp_path / "early.db"
+    conn = sqlite3.connect(path)
+    for number, statements in enumerate((*storage.MIGRATIONS, *storage.EXTENSIONS), start=1):
+        for statement in statements:
+            conn.execute(statement)
+        conn.execute(f"PRAGMA user_version = {number}")  # the early build numbered the extension 4
+    conn.commit()
+    conn.close()
+    upgraded = storage.PantryStore(path)
+    upgraded.ensure_user("me")
+    upgraded.save_recipe("me", {"title": "Bowl"})
+    with sqlite3.connect(path) as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 3
+        assert conn.execute(f"SELECT version FROM {storage._EXTENSION_TABLE}").fetchone()[0] == 1
+    storage.PantryStore(path)  # opening again changes nothing
+
+
+def test_the_api_still_answers_with_the_original_pantry_fields(store):
+    from fastapi.testclient import TestClient
+
+    from app.api import app as api_app
+
+    store.ensure_user("me")
+    store.add_items("me", [item("Spinach", 1, "bag", date.today())])
+    rows = TestClient(api_app).get("/api/v1/users/me/pantry").json()
+    assert set(rows[0]) == {"id", "name", "quantity", "unit", "created_at", "updated_at"}
+
+
 # ---------- Units, expiry, cooking ----------
 def test_units_convert_within_a_kind_only():
     assert convert(1, "lb", "g") == pytest.approx(453.592, rel=1e-4)
