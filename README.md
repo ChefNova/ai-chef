@@ -127,3 +127,7 @@ The benchmark was labeled by one annotator (a blind second-annotation kit is in 
 | 2 | Prompt and pipeline validation ([validation/](validation/), [PROMPTING_PROTOCOL.md](validation/PROMPTING_PROTOCOL.md)) |
 | 3 | Integrated prototype and recommendation evaluation ([validation/recommendations/REPORT.md](validation/recommendations/REPORT.md), [docs/use-cases.md](docs/use-cases.md)) |
 | 4 | Accounts and hosted storage, Track B evaluation, redesigned diet filter and receipt pipeline, [final report](docs/FINAL_REPORT.md) |
+
+## License
+
+ChefNova's code and documentation are released under the [MIT License](LICENSE). The papers in `literature/` belong to their authors and keep their own licenses.

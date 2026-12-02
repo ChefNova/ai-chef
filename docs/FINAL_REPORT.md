@@ -2,7 +2,7 @@
 
 **Authors:** Chaitanya Nirantar · Ananya Jandhyala · Aditya Dilip · Prathamesh Mulay
 **Course:** IS 492 Generative AI & Human-AI Systems, University of Illinois Urbana-Champaign, Fall 2026 · Checkpoint 4 (Track B: algorithmic evaluation)
-**Repository:** https://github.com/ChefNova/ai-chef · **Live demo:** https://chefnova.streamlit.app/
+**Repository:** https://github.com/ChefNova/ai-chef (MIT License) · **Live demo:** https://chefnova.streamlit.app/
 **Evaluated code:** each result file records the commit it ran on. Experiments 1–3 ran on `c035d73` plus the Checkpoint 4 changes later committed as `6b0e3f0`; Experiments 4–5 ran on the Checkpoint 4 branch.
 
 ## Abstract
