@@ -12,7 +12,7 @@ IS 492 Generative AI & Human-AI Systems, University of Illinois Urbana-Champaign
 | **Final report** | [docs/FINAL_REPORT.md](docs/FINAL_REPORT.md) |
 | **Evaluation data and protocol** | [docs/study_materials/track_b/](docs/study_materials/track_b/README.md) · [validation/extraction/](validation/extraction/README.md) |
 | **Figures** | [docs/figures/](docs/figures/) |
-| **Architecture** | [architecture.md](architecture.md) · [docs/architecture.svg](docs/architecture.svg) |
+| **Architecture** | [architecture.md](architecture.md) · [docs/figures/architecture.svg](docs/figures/architecture.svg) |
 | **Safety and privacy** | [docs/safety_privacy.md](docs/safety_privacy.md) |
 
 ## Team
@@ -42,10 +42,10 @@ Five experiments, all described in [Sections 4–5 of the report](docs/FINAL_REP
 
 | Question | Finding |
 |---|---|
-| **RQ1.** Does the original regex filter catch forbidden ingredients? (166 held-out labeled ingredients) | Recall 0.48 vegetarian, 0.55 vegan, 0.64 peanut. Misses unlisted meat (prosciutto, veal) and hidden animal products (lard, dashi); hides vegan look-alikes such as coconut milk. |
+| **RQ1.** Does the original regex filter catch forbidden ingredients? (166 held-out labeled ingredients) | Recall 0.47 vegetarian, 0.55 vegan, 0.64 peanut. Misses unlisted meat (prosciutto, veal) and hidden animal products (lard, dashi); hides vegan look-alikes such as coconut milk. |
 | **RQ2.** Does an LLM classifier do better? | GPT-OSS 120B and Gemini Flash-Lite both reach recall 1.00, precision 0.98–1.00, for under $0.02 for all 166 items. |
 | **RQ3.** End to end, does any recipe break a limit? (12 scenarios × 3 repeats × 4 configurations, 6 adversarial) | 0 of 222 returned recipes broke a diet or avoid limit. The production configuration showed a recipe for 83% of requests; Gemini for 50% (p = 0.005). |
-| **RQ4.** Do saved AI labels fix the filter? | Recall 0.95 / 0.98 / 1.00 with precision 1.00, and Parmesan now warns. But one wrong saved label ("cheese" as non-vegetarian) hid 20 safe recipes. |
+| **RQ4.** Do saved AI labels fix the filter? | Recall 0.95 / 0.98 / 1.00 with precision 1.00. But a label belongs to a name: "Parmesan cheese" warns while plain "parmesan" passes, and one wrong saved label ("cheese" as non-vegetarian) hid 20 safe recipes. |
 | **RQ5.** How well do receipts, typed lists, and voice become pantry items? | Receipt recall rose from 40% to 96% (clean) and 33% to 81% (phone photo) after fixing two local checks. Typed lists 97%, voice 100%. No personal data reached a provider. |
 
 ## Repository layout
@@ -61,11 +61,13 @@ app/                        Application code
   INSTALL.md                  full setup guide (Tesseract, Google sign-in, Supabase)
 docs/
   FINAL_REPORT.md             final report
-  study_materials/track_b/    benchmark dataset, protocol, raw results, manual review
-  figures/                    charts used in the report
-tests/                      pytest suite (270 tests)
+  study_materials/            index of every dataset, protocol, and result file
+    track_b/                    benchmark dataset, protocol, raw results, manual review
+    track_b/annotation/         blind sheet and guide for a second annotator
+  figures/                    report figures: charts, architecture and schema diagrams
+tests/                      pytest suite (276 tests)
 validation/
-  track_b/                    Experiments 1–4 (benchmark, saved labels, charts)
+  track_b/                    Experiments 1–4 (benchmark, saved labels, charts, agreement)
   extraction/                 Experiment 5 (synthetic receipts, typed lists, voice)
   recommendations/            Checkpoint 3 recommendation evaluation
 literature/                 Checkpoint 1 bibliography
@@ -96,7 +98,12 @@ pytest tests/ -q
 
 ```bash
 pip install -r app/requirements.txt -r validation/requirements.txt
-python -m validation.track_b.benchmark             # Experiment 1 (offline, no key needed)
+
+# Offline, no key needed: recompute the reported numbers and figures from the saved results.
+python -m validation.track_b.benchmark                 # Experiment 1
+python -m validation.track_b.benchmark --resummarize   # Experiment 3 summaries, Fisher tests, scenario win rates
+python -m validation.track_b.saved_labels --replay     # Experiment 4 replay, from the saved labels
+python -m validation.track_b.charts                    # figures in docs/figures/
 
 # The rest call live models: put GROQ_API_KEY / GEMINI_API_KEY in app/.env first.
 python -m validation.track_b.benchmark --live --repeats 3 --pause 3            # Experiment 2 + Experiment 3 load run
@@ -104,14 +111,13 @@ python -m validation.track_b.benchmark --live --providers groq --skip-classifier
   --pause 30 --exp3-output exp3_generation_groq_paced.json                    # Experiment 3 paced Groq run
 python -m validation.track_b.saved_labels --generation                         # Experiment 4
 python -m validation.extraction.evaluate                                       # Experiment 5
-python -m validation.track_b.charts                                            # figures in docs/figures/
 ```
 
-Results are written to `docs/study_materials/track_b/results/` and `validation/extraction/results/`. Live results depend on the account's rate limits and on hosted models that change without notice, so they will not match the saved files exactly.
+Results are written to `docs/study_materials/track_b/results/` and `validation/extraction/results/`; [docs/study_materials/](docs/study_materials/README.md) indexes them. Live results depend on the account's rate limits and on hosted models that change without notice, so they will not match the saved files exactly.
 
 ## Limitations
 
-The benchmark was labeled by one annotator; receipts are synthetic and voice input is text-to-speech; the vocabulary is English and leans toward Western and South Asian staples. Accounts have no email verification, password reset, or login rate limit, and the optional FastAPI service has no authentication and must not be exposed publicly. See [Section 6 of the report](docs/FINAL_REPORT.md#6-limitations-and-ethics) and [docs/safety_privacy.md](docs/safety_privacy.md).
+The benchmark was labeled by one annotator (a blind second-annotation kit is in [docs/study_materials/track_b/annotation/](docs/study_materials/track_b/annotation/README.md)); receipts are synthetic and voice input is text-to-speech; the vocabulary is English and leans toward Western and South Asian staples. Accounts have no email verification, password reset, or login rate limit, and the optional FastAPI service has no authentication and must not be exposed publicly. See [Section 6 of the report](docs/FINAL_REPORT.md#6-limitations-and-ethics) and [docs/safety_privacy.md](docs/safety_privacy.md).
 
 ## Project history
 
