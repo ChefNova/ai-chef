@@ -124,3 +124,18 @@ def test_home_invites_a_key_then_shrinks_to_a_status_line_and_inventory_points_t
     app.session_state["page"] = "My Inventory"
     app.run()
     assert any("AI connected (Groq)" in item.value for item in app.caption)
+
+
+def test_a_key_set_on_the_server_counts_as_connected_and_never_reaches_the_page(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "gsk-server-secret")
+    app = session()
+    html = " ".join(item.value for item in app.markdown)
+    assert "Your AI chef is ready" in html and "Groq (server key) connected" in html
+    assert "gsk-server-secret" not in html
+    assert all(box.value in ("", None) for box in app.text_input if box.key in ("groq_api_key_input", "gemini_api_key_input"))
+
+
+def test_a_cooking_step_that_ends_with_set_aside_is_still_cooking():
+    assert step_visual("Heat oil in a wok, scramble the eggs, then set aside.", ["Eggs"])["action"] == "Fry"
+    assert step_visual("Let it rest for 5 minutes.", [])["action"] == "Rest"
+    assert step_visual("Crumble the tofu into a bowl and set aside.", ["Tofu"])["action"] == "Chop"

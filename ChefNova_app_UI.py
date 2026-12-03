@@ -1738,13 +1738,29 @@ def show_freshness():
 
 
 # ---------- Home ----------
+def server_ai_keys():
+    """Providers whose key the server sets (app/.env or secrets). The key itself never reaches the browser."""
+    return [name for name, env in (("Groq", "GROQ_API_KEY"), ("Gemini", "GEMINI_API_KEY")) if os.getenv(env, "").strip()]
+
+
+def groq_key():
+    """This session's Groq key, else the server's (app/.env or secrets), else None."""
+    return (st.session_state.get("groq_api_key") or "").strip() or os.getenv("GROQ_API_KEY", "").strip() or None
+
+
+def gemini_key():
+    return (st.session_state.get("gemini_api_key") or "").strip() or os.getenv("GEMINI_API_KEY", "").strip() or None
+
+
 def ai_connected():
-    return bool((st.session_state.get("groq_api_key") or "").strip() or (st.session_state.get("gemini_api_key") or "").strip())
+    return bool((st.session_state.get("groq_api_key") or "").strip() or (st.session_state.get("gemini_api_key") or "").strip()
+                or server_ai_keys())
 
 
 def ai_provider_names():
     names = [name for name, key in (("Groq", "groq_api_key"), ("Gemini", "gemini_api_key"))
              if (st.session_state.get(key) or "").strip()]
+    names += [f"{name} (server key)" for name in server_ai_keys() if name not in names]
     return " + ".join(names)
 
 
@@ -1776,7 +1792,7 @@ def show_ai_keys_card():
             left, right = st.columns([3, 1.2], vertical_alignment="center")
             left.markdown(
                 f'<div class="keys-ok"><span class="keys-dot"></span><b>Your AI chef is ready</b> · {_esc(ai_provider_names())}'
-                ' connected for this session</div>', unsafe_allow_html=True)
+                ' connected</div>', unsafe_allow_html=True)
             with right.popover("Change keys", use_container_width=True):
                 ai_key_inputs()
         return
@@ -1983,7 +1999,7 @@ def show_inventory():
                         key="extract_receipt",
                         use_container_width=True,
                         type="primary",
-                        disabled=not (st.session_state.groq_api_key.strip() or st.session_state.gemini_api_key.strip()),
+                        disabled=not ai_connected(),
                     ):
                         temp_path = None
                         try:
@@ -2065,13 +2081,15 @@ def show_inventory():
                     "✨ Convert to grocery table",
                     key="parse_manual",
                     use_container_width=True,
-                    disabled=not manual_text.strip(),
+                    type="primary",
+                    # Never disabled: typed text reaches the app when the box loses focus, which this click does.
+                    # An empty box gets "No grocery text was provided." instead.
                 ):
                     with st.spinner("ChefNova is structuring your groceries..."):
                         parsed, source = extract_groceries_from_text(
                             manual_text,
-                            gemini_api_key=st.session_state.gemini_api_key.strip() or None,
-                            groq_api_key=st.session_state.groq_api_key.strip() or None,
+                            gemini_api_key=gemini_key(),
+                            groq_api_key=groq_key(),
                         )
                     if parsed:
                         parsed = drop_lacking(parsed, manual_text)
@@ -2093,7 +2111,7 @@ def show_inventory():
                     if audio_hash != st.session_state.last_inventory_audio_hash:
                         transcript, error = speech_to_text(
                             inventory_audio,
-                            groq_api_key=st.session_state.groq_api_key.strip() or None,
+                            groq_api_key=groq_key(),
                         )
                         st.session_state.last_inventory_audio_hash = audio_hash
                         if error:
@@ -2103,8 +2121,8 @@ def show_inventory():
                             with st.spinner("ChefNova is structuring your groceries..."):
                                 parsed, source = extract_groceries_from_text(
                                     transcript,
-                                    gemini_api_key=st.session_state.gemini_api_key.strip() or None,
-                                    groq_api_key=st.session_state.groq_api_key.strip() or None,
+                                    gemini_api_key=gemini_key(),
+                                    groq_api_key=groq_key(),
                                 )
                             if parsed:
                                 parsed = drop_lacking(parsed, transcript)
@@ -2392,7 +2410,7 @@ def show_get_recipe():
 
 
     st.caption(
-        "Ranking uses Groq first, with Gemini as fallback. Enter either key on the groceries tab, or set GROQ_API_KEY / GEMINI_API_KEY. "
+        "Ranking uses Groq first, with Gemini as fallback. Add either key on Home, or set GROQ_API_KEY / GEMINI_API_KEY. "
         "Diet, time, and avoid are hard filters. An empty pantry or a missing key is not sent."
     )
 

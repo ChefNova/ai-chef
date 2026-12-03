@@ -108,17 +108,18 @@ def step_timers(step: str) -> list[int]:
 # specific actions come before the general ones ("heat oil and fry" is frying, not just heating).
 _STEP_ACTIONS = (
     ("Preheat", "🌡️", r"\bpre-?heat"),
-    ("Chop", "🔪", r"\b(?:chop|dice|slice|mince|cut|grate|peel|shred|julienne)"),
+    ("Chop", "🔪", r"\b(?:chop|dice|slice|mince|cut|grate|peel|shred|julienne|crumble|tear|halve|quarter)"),
     ("Rinse", "🚰", r"\b(?:rinse|wash|drain|soak|strain)"),
     ("Blend", "🌀", r"\b(?:blend|puree|purée|mash)"),
-    ("Fry", "🍳", r"\b(?:fry|fries|fried|saut[eé]|sear|brown|stir-fry|toast)"),
+    ("Fry", "🍳", r"\b(?:fry|fries|fried|saut[eé]|sear|brown|stir-fry|toast|scramble)"),
     ("Bake", "🔥", r"\b(?:bake|roast|broil|grill)"),
     ("Boil", "♨️", r"\b(?:boil|simmer|poach|blanch|steam)"),
     ("Mix", "🥣", r"\b(?:mix|whisk|stir|combine|toss|fold|beat|knead|marinate)"),
     ("Season", "🧂", r"\b(?:season|sprinkle)"),
-    ("Rest", "⏳", r"\b(?:rest|cool|chill|set aside)"),
     ("Serve", "🍽️", r"\b(?:serve|plate|garnish|top with)"),
     ("Cook", "🔥", r"\b(?:heat|warm|wilt|cook)"),
+    # Last: "set aside" or "cool" names the step only when nothing else happens in it.
+    ("Rest", "⏳", r"\b(?:rest|cool|chill|set aside)"),
 )
 
 

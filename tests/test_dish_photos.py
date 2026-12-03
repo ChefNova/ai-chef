@@ -96,3 +96,13 @@ def test_no_close_match_failures_and_switching_off_all_give_no_photo(monkeypatch
     monkeypatch.setenv("CHEFNOVA_DISH_PHOTOS", "0")
     client = FakeClient(pages=[page("Chana masala", "Chickpea dish")])
     assert find_photo("Chana masala", "Vegetarian", client=client) is None and client.calls == []
+
+
+def test_a_half_match_is_not_enough_and_the_closest_dish_wins():
+    weak = FakeClient(pages=[page("Fried egg", "Egg dish", "Fried_egg.jpg")])
+    assert find_photo("Egg Spinach Fried Rice", "Vegetarian", client=weak) is None
+    both = FakeClient(pages=[page("Fried egg", "Egg dish", "Fried_egg.jpg", 1),
+                             page("Fried rice", "Rice dish", "Fried_rice.jpg", 2)])
+    assert find_photo("Egg Spinach Fried Rice", "Vegetarian", client=both).name == "Fried rice"
+    assert find_photo("Risotto", "Vegetarian", client=FakeClient(
+        pages=[page("Risotto", "Rice dish", "Risotto_with_speck.jpg")])) is None
