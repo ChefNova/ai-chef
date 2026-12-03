@@ -34,6 +34,34 @@ IS 492 Generative AI & Human-AI Systems, University of Illinois Urbana-Champaign
 
 Accounts use a username and password (salted scrypt hash) or Google sign-in, and each account keeps its own pantry and preferences. The deployed app stores them in Supabase Postgres; locally they live in SQLite.
 
+**Everyday use:**
+- **First run.** A short onboarding sets your diet, other needs and allergens, and your staples.
+- **Pantry upkeep:**
+  - *I cooked this* takes the recipe's amounts out of the pantry, converting units.
+  - Expiry dates are estimated and editable, and food about to expire is used first.
+  - Receipts already added are recognized.
+  - "I ran out of butter" goes to the shopping list, not the pantry.
+- **Recipes:**
+  - Save recipes and see what you cooked.
+  - Rate recipes; loved ones rank first and disliked ones last.
+  - Scale servings, with the pantry check updated.
+  - Send missing ingredients to the shopping list.
+  - Cook step by step with timers.
+- **More dietary needs:** halal, kosher, gluten-free, dairy-free and low-sodium. Each is checked against saved per-ingredient labels.
+  - New names are labeled twice, and any disagreement is marked "disputed".
+  - A disputed ingredient warns until you mark that you checked your brand.
+  - **Check the package you buy:** photograph or type its ingredient list. Code scans it for words that settle each question on their own, such as "animal rennet", "gelatine", or "may contain peanuts". The AI reads the rest and must quote the label; a "yes" whose quote is not on the label becomes "disputed". You see the words behind each answer, and the result applies to your account only.
+  - Users can report a recipe that broke their diet; reviewers fix the label on a Label review page.
+- **What meals cost:** prices are read from each receipt line and can be typed or corrected in the pantry. Each recipe shows what its pantry ingredients cost at the prices you paid, and lists what it could not price. Cooked meals keep their cost, and the history shows the week's total.
+- **Dish photos:** a recipe page shows a real photo of a similar dish from TheMealDB or Wikimedia Commons, labelled "Similar dish" with its credit. A photo appears only when the dish's name sits inside the recipe's title, and a vegetarian or vegan recipe never shows a photo of a dish with meat in it. Only the recipe title is sent; set `CHEFNOVA_DISH_PHOTOS=0` to turn lookups off.
+- **Plan my week:** pick 2–5 dinners. Each night takes the recipe that uses the most food about to expire, counting only what the nights before it leave in the pantry. You get one shopping list for the plan, and the plan names any expiring food it could not use.
+- **Your account:**
+  - Email verification and password reset by emailed code.
+  - Sign-in lockout after repeated failures.
+  - Password change, data export as JSON, and account deletion.
+
+Setup for email, reviewers and the demo pantry is in [app/INSTALL.md](app/INSTALL.md#5d--email-reviewers-and-the-demo-pantry-optional).
+
 > **Not an allergy checker.** The dietary filters are preference filters. Nothing in this project establishes allergy safety, and the app says so above every set of recommendations.
 
 ## Evaluation results
@@ -65,7 +93,7 @@ docs/
     track_b/                    benchmark dataset, protocol, raw results, manual review
     track_b/annotation/         blind sheet and guide for a second annotator
   figures/                    report figures: charts, architecture and schema diagrams
-tests/                      pytest suite (276 tests)
+tests/                      pytest suite (370 tests)
 validation/
   track_b/                    Experiments 1–4 (benchmark, saved labels, charts, agreement)
   extraction/                 Experiment 5 (synthetic receipts, typed lists, voice)
@@ -88,7 +116,7 @@ streamlit run ChefNova_app_UI.py                        # http://localhost:8501
 
 Enter your own Groq and/or Gemini API key on the **My Inventory** page; either provider works on its own. Keys can instead go in `app/.env` as `GROQ_API_KEY` and `GEMINI_API_KEY` (see [app/.env.example](app/.env.example)). No key is stored in this repository. Without `CHEFNOVA_DATABASE_URL`, data is saved to a local SQLite file. Google sign-in, Supabase, and troubleshooting are covered in [app/INSTALL.md](app/INSTALL.md).
 
-Run the tests (5 are skipped unless a Postgres test URL is set):
+Run the tests (10 are skipped unless a Postgres test URL is set):
 
 ```bash
 pytest tests/ -q

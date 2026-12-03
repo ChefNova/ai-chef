@@ -682,14 +682,25 @@ def extract_receipt(
     image_path: str,
     gemini_api_key: Optional[str] = None,
     groq_api_key: Optional[str] = None,
+    progress=None,
 ) -> ExtractionResult:
-    """Run OCR, Groq primary extraction, then Gemini fallback."""
+    """Run OCR, Groq primary extraction, then Gemini fallback.
+
+    progress, if given, is called with a short description as each stage starts, so a UI can show
+    where a slow receipt is.
+    """
+    def stage(text: str) -> None:
+        if progress is not None:
+            progress(text)
 
     gemini_api_key = (gemini_api_key or os.getenv("GEMINI_API_KEY", "")).strip()
     groq_api_key = (groq_api_key or os.getenv("GROQ_API_KEY", "")).strip()
 
     print("\n[1/3] Running local OCR...")
-    ocr_text = sanitize_receipt_text(extract_text_with_ocr(image_path))
+    stage("Reading the receipt on this computer (OCR)")
+    raw_text = extract_text_with_ocr(image_path)
+    stage("Removing personal details before anything is sent")
+    ocr_text = sanitize_receipt_text(raw_text)
     if not ocr_text:
         return ExtractionResult(
             source="manual_review", extraction=None,
@@ -701,6 +712,7 @@ def extract_receipt(
     # PRIMARY: Groq.
     if groq_api_key:
         print(f"[2/3] Trying Groq ({GROQ_MODEL})...")
+        stage("Asking Groq to list the groceries, then checking each one against the receipt")
         try:
             result = _supported_extraction(extract_with_groq(ocr_text, groq_api_key), ocr_text)
             print(f"[OK] Groq extracted {len(result.items)} grocery item(s).")
@@ -717,6 +729,7 @@ def extract_receipt(
     # FALLBACK: Gemini.
     if gemini_api_key:
         print(f"\n[3/3] Trying Gemini fallback ({GEMINI_MODEL})...")
+        stage("Groq did not answer; asking Gemini instead")
         try:
             result = _supported_extraction(extract_with_gemini(ocr_text, gemini_api_key), ocr_text)
             print(f"[OK] Gemini extracted {len(result.items)} grocery item(s).")
