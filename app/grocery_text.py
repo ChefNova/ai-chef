@@ -8,6 +8,24 @@ from __future__ import annotations
 
 import re
 
+# Sent to the model for typed and spoken grocery lists; "{text}" is replaced by what the user wrote.
+# app/prompts/grocery_text_parser.md shows the same text, and a test keeps the two identical.
+GROCERY_PARSER_PROMPT = """You are ChefNova's grocery input parser.
+Convert the user's natural-language grocery list into structured grocery items.
+
+Rules:
+- Extract every grocery/food item explicitly mentioned.
+- Never invent a quantity, unit, package size, or brand.
+- If a field is unclear, return null.
+- Preserve quantities and package descriptions exactly when stated.
+- Ignore cooking instructions and unrelated commentary.
+- Skip anything the user says they do NOT have: ran out of, out of, need to buy, used up, no more.
+- Return only the requested JSON structure.
+
+User input:
+{text}
+"""
+
 # Each phrase introduces things the user lacks. The list after it runs until the next clause.
 _LACK_PHRASES = (
     r"(?:i|we)\s+(?:have\s+)?ran\s+out\s+of", r"(?:i'?m|we'?re|i\s+am|we\s+are)\s+out\s+of", r"ran\s+out\s+of",

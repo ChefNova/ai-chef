@@ -43,13 +43,18 @@ pip install -r app/requirements.txt
 
 Verify: `tesseract --version`
 
-## 5 — Configure environment variables
+## 5 — Configure environment variables (optional)
+
+API keys are optional here: each user can paste their own Groq or Gemini key in the key card on **Home**, and it is kept only for that session. To set keys or other settings for the whole server, copy the template **inside `app/`**, because that is the only `.env` the app loads (`app/receipt_extractor.py` and `app/recipe_recommendations.py` read `app/.env`):
 
 ```bash
-cp app/.env.example .env
+# macOS / Linux
+cp app/.env.example app/.env
+# Windows (PowerShell)
+Copy-Item app/.env.example app/.env
 ```
 
-Open `.env` and fill in your API keys (see `.env.example` for field descriptions).
+Open `app/.env` and fill in the values you need (see `app/.env.example` for each field). `app/.env` is git-ignored.
 
 ## 5b — Accounts and Google sign-in
 
@@ -110,9 +115,13 @@ The app opens at `http://localhost:8501`.
 
 ## 7 — Run the test suite
 
+From the repository root, with the virtual environment active:
+
 ```bash
-pytest tests/ -v
+python -m pytest tests -q
 ```
+
+Plain `pytest` works too: `pytest.ini` puts the repository root on the import path. No test calls a model, sends email, or touches your real database or the network. Ten Postgres tests are skipped unless `CHEFNOVA_TEST_DATABASE_URL` points to a throwaway database.
 
 ---
 
@@ -121,6 +130,7 @@ pytest tests/ -v
 | Issue | Fix |
 |-------|-----|
 | `tesseract: command not found` | Add Tesseract to your system PATH |
-| `ModuleNotFoundError` | Re-run `pip install -r app/requirements.txt` |
-| API key errors | Ensure `.env` is populated and loaded before running |
+| `ModuleNotFoundError: No module named 'app'` in tests | Run the tests from the repository root with `python -m pytest tests -q` |
+| Other `ModuleNotFoundError` | Re-run `pip install -r app/requirements.txt` |
+| API keys are ignored | Put them in `app/.env`, not a `.env` in the repository root, or paste them in the key card on Home |
 | Blank recipe results | Check that `GROQ_API_KEY` or `GEMINI_API_KEY` is valid |

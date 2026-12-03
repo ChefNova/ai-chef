@@ -477,9 +477,10 @@ def test_every_preference_the_api_accepts_can_be_shown_by_the_ui():
 # ---------- Secrets ----------
 def test_api_keys_are_never_written_to_the_database(isolated_database):
     session = new_session()
-    click(session, "My Inventory")
+    # Keys are entered in the key card on Home.
     session.text_input(key="gemini_api_key_input").set_value(SESSION_ONLY_KEY).run()
     session.text_input(key="groq_api_key_input").set_value(SESSION_ONLY_KEY).run()
+    click(session, "My Inventory")
     click(session, "Confirm Inventory")
     click(session, "Save pantry edits")
     click(session, "Get Recipe")
