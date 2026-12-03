@@ -21,10 +21,11 @@ from app.cooking import (
     servings_factor,
     shopping_lines,
     step_timers,
+    step_visual,
 )
-from app.grocery_text import split_lacking
+from app.grocery_text import GROCERY_PARSER_PROMPT, split_lacking
 from app.dish_photos import enabled as dish_photos_enabled
-from app.dish_photos import find_photo
+from app.dish_photos import cached_photo, prefetch
 from app.ingredient_labels import label_ingredients
 from app.meal_cost import money, price_from_line, recipe_cost, unit_cost_from_price, used_cost, week_summary
 from app.product_labels import FIELD_NAMES, read_label
@@ -275,6 +276,42 @@ div.stButton > button:hover {
     background: rgba(255,255,255,.97); border: 1px solid #e3ded5; border-radius: 18px;
     padding: 26px 30px; font-size: 22px; line-height: 1.5; color: #202020;
     box-shadow: 0 8px 28px rgba(74,62,45,.08);
+}
+/* Cooking mode: where you are, what this step does, what it uses, and what comes next. */
+.stepper { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 16px; }
+.stepper .dot { width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font-size: 14px; font-weight: 700; border: 2px solid #d9cbb8; color: #8a7f70; background: #fffdf9; }
+.stepper .dot.done { background: #6E8B5E; border-color: #6E8B5E; color: #fff; }
+.stepper .dot.now { background: #c9794b; border-color: #c9794b; color: #fff; transform: scale(1.12); }
+.step-head { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
+.step-icon { width: 58px; height: 58px; border-radius: 16px; background: #F7E9DF; display: flex; align-items: center;
+    justify-content: center; font-size: 30px; flex-shrink: 0; }
+.step-action { font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #9A4F25; }
+.step-uses { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 6px; }
+.step-uses span { font-size: 14px; background: #E9F2E5; color: #41613B; border-radius: 999px; padding: 4px 12px; }
+.up-next { margin-top: 12px; font-size: 14px; color: #7c7c77; }
+.cook-photo img { width: 100%; height: 180px; object-fit: cover; border-radius: 18px; }
+.recipe-image.photo { padding: 0; position: relative; overflow: hidden; }
+.recipe-image.photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.recipe-image.photo span { position: absolute; left: 8px; bottom: 8px; font-size: 11px; color: #fff;
+    background: rgba(0,0,0,.45); border-radius: 999px; padding: 2px 8px; }
+/* The quick navigation bar is for phones, where the sidebar is folded away. */
+.st-key-mobile_nav { display: none; }
+@media (max-width: 640px) {
+    .st-key-mobile_nav { display: block; position: sticky; top: 3.75rem; z-index: 50; background: rgba(248,246,241,.97);
+        padding: 6px 0 4px; margin-bottom: 6px; }
+    [data-testid="stMainBlockContainer"] { padding: 4rem 0.9rem 4rem; }
+    .page-title { font-size: 25px; }
+    .page-subtitle { font-size: 13px; margin-bottom: 14px; }
+    .hero-title { font-size: 26px !important; }
+    .card, .chat-card { padding: 16px !important; border-radius: 16px; }
+    .recipe-card:hover { transform: none; }
+    .recipe-reason { min-height: 0; }
+    .step-card { padding: 20px 18px; font-size: 20px; }
+    .step-icon { width: 48px; height: 48px; font-size: 26px; }
+    div.stButton > button, [data-testid="stFormSubmitButton"] button { min-height: 46px; }
+    [data-testid="stCheckbox"] label { min-height: 40px; align-items: center; }
+    .cook-photo img { height: 140px; }
 }
 </style>
 """,
@@ -598,21 +635,7 @@ def extract_groceries_from_text(text, gemini_api_key=None, groq_api_key=None):
     if not text:
         return None, "No grocery text was provided."
 
-    prompt = f"""You are ChefNova's grocery input parser.
-Convert the user's natural-language grocery list into structured grocery items.
-
-Rules:
-- Extract every grocery/food item explicitly mentioned.
-- Never invent a quantity, unit, package size, or brand.
-- If a field is unclear, return null.
-- Preserve quantities and package descriptions exactly when stated.
-- Ignore cooking instructions and unrelated commentary.
-- Skip anything the user says they do NOT have: ran out of, out of, need to buy, used up, no more.
-- Return only the requested JSON structure.
-
-User input:
-{text}
-"""
+    prompt = GROCERY_PARSER_PROMPT.replace("{text}", text)
 
     errors = []
     # PRIMARY: Groq. Grocery structuring does not require a reasoning-heavy call.
@@ -883,6 +906,20 @@ def validate_receipt_item(item):
     return " ".join(warnings)
 
 
+SAMPLE_RECEIPT = Path(__file__).resolve().parent / "validation" / "extraction" / "inputs" / "r01_photo.jpg"
+
+
+class SampleUpload:
+    """The sample receipt, shaped like an uploaded file (name and getvalue), so it takes the same path."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self.name = self.path.name
+
+    def getvalue(self):
+        return self.path.read_bytes()
+
+
 def build_receipt_review_items(extraction):
     """Convert structured extractor output into the editable review-table format."""
     items = []
@@ -937,6 +974,9 @@ def current_constraints():
         if item not in avoid:
             avoid.append(item)
     request = (st.session_state.request or "").strip()
+    picks = [pick.split(" ", 1)[1] for pick in st.session_state.get("quick_picks") or [] if " " in pick]
+    if picks:
+        request = f"{request}\nPreferences: {', '.join(picks)}".strip()
     if st.session_state.conversation_keywords:
         extra = ", ".join(st.session_state.conversation_keywords)
         request = f"{request}\nAlso: {extra}".strip()
@@ -1535,7 +1575,7 @@ def show_home():
         <div style="padding:30px 36px 26px 36px;border-radius:22px;background:rgba(255,255,255,.80);border:1px solid rgba(226,218,206,.88);box-shadow:0 10px 28px rgba(74,62,45,.06);backdrop-filter:blur(8px);">
             <div class="hero-accent"></div>
             <div style="font-size:12px;color:#8a705f;font-weight:700;letter-spacing:.10em;text-transform:uppercase;">YOUR AI KITCHEN COMPANION</div>
-            <div style="font-size:34px;font-weight:700;color:#171717;margin-top:8px;line-height:1.15;">What can we cook with what you have?</div>
+            <div class="hero-title" style="font-size:34px;font-weight:700;color:#171717;margin-top:8px;line-height:1.15;">What can we cook with what you have?</div>
             <div style="font-size:14px;color:#777;margin-top:10px;max-width:800px;line-height:1.5;">ChefNova turns your confirmed grocery inventory into ranked meals that fit your diet, preferences, and time.</div>
             <div style="font-size:15px;font-weight:650;color:#333;margin-top:20px;">What are you in the mood for?</div>
         </div>
@@ -1668,9 +1708,14 @@ def show_inventory():
                     type=["png", "jpg", "jpeg", "webp"],
                     help="ChefNova runs local Tesseract OCR, then Groq, with Gemini as the fallback model.",
                 )
+                if receipt is None and SAMPLE_RECEIPT.exists() and st.toggle(
+                        "No receipt at hand? Use a sample one", key="use_sample_receipt",
+                        help="A made-up grocery receipt photographed on a counter, from the project's test set."):
+                    receipt = SampleUpload(SAMPLE_RECEIPT)
 
                 if receipt is not None:
                     st.success(f"Receipt ready: {receipt.name}")
+                    st.image(receipt.getvalue(), caption="What ChefNova will read", width=260)
 
                     if st.button(
                         "Extract grocery items",
@@ -1991,6 +2036,10 @@ def show_inventory():
 
 
 # ---------- Get Recipe ----------
+QUICK_PICKS = ["⚡ Quick", "💪 High protein", "🌶️ Spicy", "🍲 Comfort food", "🥗 Light", "🕒 Use what expires",
+               "👥 Feeds a crowd", "🧺 Few ingredients"]
+
+
 def show_get_recipe():
     st.markdown('<div class="page-title">Get Recipe</div>', unsafe_allow_html=True)
     st.markdown(
@@ -2011,6 +2060,14 @@ def show_get_recipe():
         height=100,
         label_visibility="collapsed",
     )
+
+    def keep_quick_picks():
+        # The widget's own value is dropped on other pages; recommendations read this copy.
+        st.session_state.quick_picks = list(st.session_state.get("quick_picks_input") or [])
+
+    st.session_state.quick_picks_input = list(st.session_state.get("quick_picks") or [])
+    st.pills("Quick picks", QUICK_PICKS, selection_mode="multi", key="quick_picks_input", on_change=keep_quick_picks,
+             help="Tap to add a preference. These shape the suggestions; the hard filters below stay hard.")
 
     st.markdown('<div class="section-title" style="font-size:15px;">Hard filters</div>', unsafe_allow_html=True)
     c1, c2 = st.columns(2)
@@ -2115,10 +2172,16 @@ def recipe_card(result, key):
         tags += '<span class="rating-badge">♥ You loved this</span>'
     elif result.get("rating") == "disliked":
         tags += '<span class="rating-badge">You disliked this</span>'
+    photo = cached_dish_photo(recipe.get("title"), recipe.get("diet")) if dish_photos_enabled() else None
+    if photo:
+        image = (f'<div class="recipe-image photo" title="{_esc(photo["name"])} · {_esc(photo["credit"])}">'
+                 f'<img src="{_esc(photo["url"])}" alt="A similar dish: {_esc(photo["name"])}"><span>Similar dish</span></div>')
+    else:
+        image = f'<div class="recipe-image">{_esc(recipe.get("emoji") or "🍽️")}</div>'
     st.markdown(
         f"""
         <div class="recipe-card">
-            <div class="recipe-image">{_esc(recipe.get('emoji') or '🍽️')}</div>
+            {image}
             <div class="recipe-body">
                 <div class="score-badge">{result['score']}% pantry match</div><br>
                 <span class="{result['status_class']}">{_esc(result['status'])}</span>
@@ -2187,6 +2250,9 @@ def show_recommendations():
             "Always check every ingredient against your own needs before cooking."
         )
         top_results = recipes[:3]
+        if dish_photos_enabled():
+            with st.spinner("Finding photos…"):
+                prefetch((result["recipe"].get("title"), result["recipe"].get("diet")) for result in top_results)
         cols = st.columns(len(top_results), gap="medium")
         for i, (col, result) in enumerate(zip(cols, top_results)):
             with col:
@@ -2558,10 +2624,9 @@ def ocr_label_photo(photo):
     return (text or "").strip()
 
 
-@st.cache_data(ttl=7 * 24 * 3600, show_spinner=False, max_entries=500)
 def cached_dish_photo(title, diet):
-    """Looked up once per title and diet per server, so reruns and other users reuse it."""
-    photo = find_photo(title, diet)
+    """Looked up once per title and diet per server process, so reruns and other users reuse it."""
+    photo = cached_photo(str(title or ""), diet)
     return None if photo is None else photo.__dict__
 
 
@@ -2717,14 +2782,33 @@ def show_cook_mode():
     steps = recipe["instructions"]
     index = min(max(int(st.session_state.cook_step or 0), 0), len(steps) - 1)
     st.markdown(f'<div class="page-title">{_esc(recipe.get("title"))}</div>', unsafe_allow_html=True)
-    st.progress((index + 1) / len(steps), text=f"Step {index + 1} of {len(steps)}")
+    photo = cached_dish_photo(recipe.get("title"), recipe.get("diet")) if dish_photos_enabled() else None
+    if photo and index == 0:
+        st.markdown(f'<div class="cook-photo"><img src="{_esc(photo["url"])}" alt="A similar dish: '
+                    f'{_esc(photo["name"])}"></div><div class="small-note">Similar dish: {_esc(photo["name"])} · '
+                    f'{_esc(photo["credit"])}</div>', unsafe_allow_html=True)
+    dots = "".join(
+        f'<div class="dot {"done" if n < index else "now" if n == index else ""}">{"✓" if n < index else n + 1}</div>'
+        for n in range(len(steps)))
+    st.markdown(f'<div class="stepper" aria-label="Step {index + 1} of {len(steps)}">{dots}</div>',
+                unsafe_allow_html=True)
+    ingredients = recipe.get("ingredients") or []
     with st.expander("Ingredients", expanded=index == 0):
-        for item in recipe.get("ingredients") or []:
+        for item in ingredients:
             amount = (recipe.get("ingredient_amounts") or {}).get(normalize_name(item))
             st.markdown(f"- {_esc(item)}" + (f" ({amount[0]:g} {_esc(amount[1])})" if amount else ""))
-    st.markdown(f'<div class="step-card">{_esc(steps[index])}</div>', unsafe_allow_html=True)
+    visual = step_visual(steps[index], ingredients)
+    uses = "".join(f"<span>{_esc(item)}</span>" for item in visual["uses"])
+    st.markdown(
+        f'<div class="step-card"><div class="step-head"><div class="step-icon">{visual["icon"]}</div>'
+        f'<div class="step-action">Step {index + 1} · {_esc(visual["action"])}</div></div>{_esc(steps[index])}'
+        + (f'<div class="step-uses">{uses}</div>' if uses else "") + "</div>",
+        unsafe_allow_html=True,
+    )
     for n, seconds in enumerate(step_timers(steps[index])):
         timer_widget(seconds, f"Timer {n + 1}")
+    if index < len(steps) - 1:
+        st.markdown(f'<div class="up-next">Up next: {_esc(steps[index + 1])}</div>', unsafe_allow_html=True)
     c1, c2, c3 = st.columns(3)
     if c1.button("← Previous", use_container_width=True, disabled=index == 0):
         st.session_state.cook_step = index - 1
@@ -3197,6 +3281,28 @@ def show_evaluation_plan():
     )
     st.dataframe(metric_df, use_container_width=True, hide_index=True)
     st.markdown("</div>", unsafe_allow_html=True)
+
+
+# ---------- Quick navigation (phones) ----------
+MOBILE_NAV = {"🏠 Home": "Home", "🥕 Pantry": "My Inventory", "🍳 Recipes": "Get Recipe", "🗓 Plan": "Plan My Week",
+              "🛒 Shopping": "Shopping List", "♡ Saved": "Saved & History"}
+
+
+def go_from_mobile_nav():
+    choice = st.session_state.get("mobile_nav_choice")
+    if choice in MOBILE_NAV:
+        st.session_state.page = MOBILE_NAV[choice]
+    st.session_state.mobile_nav_choice = None
+
+
+def show_mobile_nav():
+    """One row of buttons at the top of every page. CSS shows it only on narrow screens."""
+    with st.container(key="mobile_nav"):
+        st.pills("Go to", list(MOBILE_NAV), key="mobile_nav_choice", on_change=go_from_mobile_nav,
+                 label_visibility="collapsed")
+
+
+show_mobile_nav()
 
 
 # ---------- Router ----------

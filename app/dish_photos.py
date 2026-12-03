@@ -15,7 +15,9 @@ import html
 import logging
 import os
 import re
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from functools import lru_cache
 
 import httpx
 
@@ -151,6 +153,23 @@ def from_wikipedia(client, title: str, diet: str | None) -> DishPhoto | None:
                              page=f"https://commons.wikimedia.org/wiki/File:{file_name.replace(' ', '_')}",
                              credit=credit)
     return None
+
+
+@lru_cache(maxsize=512)
+def cached_photo(title: str, diet: str | None = None) -> DishPhoto | None:
+    """find_photo, looked up once per title and diet for the life of the server."""
+    return find_photo(title, diet)
+
+
+def prefetch(pairs) -> dict[tuple[str, str | None], DishPhoto | None]:
+    """Photos for several (title, diet) pairs at once, so a page of recipe cards waits for the slowest
+    lookup instead of the sum of them."""
+    pairs = list(dict.fromkeys((str(title or ""), diet) for title, diet in pairs))
+    if not pairs or not enabled():
+        return {pair: None for pair in pairs}
+    with ThreadPoolExecutor(max_workers=min(4, len(pairs))) as pool:
+        photos = list(pool.map(lambda pair: cached_photo(*pair), pairs))
+    return dict(zip(pairs, photos))
 
 
 def find_photo(title: str, diet: str | None = None, client=None) -> DishPhoto | None:

@@ -104,6 +104,40 @@ def step_timers(step: str) -> list[int]:
     return timers
 
 
+# What a step mostly asks the cook to do, for cooking mode's step picture. First match wins, so the
+# specific actions come before the general ones ("heat oil and fry" is frying, not just heating).
+_STEP_ACTIONS = (
+    ("Preheat", "🌡️", r"\bpre-?heat"),
+    ("Chop", "🔪", r"\b(?:chop|dice|slice|mince|cut|grate|peel|shred|julienne)"),
+    ("Rinse", "🚰", r"\b(?:rinse|wash|drain|soak|strain)"),
+    ("Blend", "🌀", r"\b(?:blend|puree|purée|mash)"),
+    ("Fry", "🍳", r"\b(?:fry|fries|fried|saut[eé]|sear|brown|stir-fry|toast)"),
+    ("Bake", "🔥", r"\b(?:bake|roast|broil|grill)"),
+    ("Boil", "♨️", r"\b(?:boil|simmer|poach|blanch|steam)"),
+    ("Mix", "🥣", r"\b(?:mix|whisk|stir|combine|toss|fold|beat|knead|marinate)"),
+    ("Season", "🧂", r"\b(?:season|sprinkle)"),
+    ("Rest", "⏳", r"\b(?:rest|cool|chill|set aside)"),
+    ("Serve", "🍽️", r"\b(?:serve|plate|garnish|top with)"),
+    ("Cook", "🔥", r"\b(?:heat|warm|wilt|cook)"),
+)
+
+
+def step_visual(step: str, ingredients: list[str]) -> dict:
+    """{"action", "icon", "uses"}: the step's main action and the recipe ingredients it names, in recipe order."""
+    text = str(step or "").lower()
+    action, icon = "Prepare", "👩‍🍳"
+    for name, emoji, pattern in _STEP_ACTIONS:
+        if re.search(pattern, text):
+            action, icon = name, emoji
+            break
+    uses = []
+    for item in ingredients or []:
+        words = re.escape(str(item).lower().strip())
+        if words and re.search(rf"\b{words}(?:e?s)?\b", text):
+            uses.append(item)
+    return {"action": action, "icon": icon, "uses": uses}
+
+
 def receipt_fingerprints(image_bytes: bytes | None, receipt_text: str | None) -> list[str]:
     """Two ways to recognize a receipt added before: the exact file, and its purchase lines (so a second
     photo of the same receipt matches too, when OCR reads it the same)."""

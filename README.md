@@ -53,14 +53,17 @@ Accounts use a username and password (salted scrypt hash) or Google sign-in, and
   - **Check the package you buy:** photograph or type its ingredient list. Code scans it for words that settle each question on their own, such as "animal rennet", "gelatine", or "may contain peanuts". The AI reads the rest and must quote the label; a "yes" whose quote is not on the label becomes "disputed". You see the words behind each answer, and the result applies to your account only.
   - Users can report a recipe that broke their diet; reviewers fix the label on a Label review page.
 - **What meals cost:** prices are read from each receipt line and can be typed or corrected in the pantry. Each recipe shows what its pantry ingredients cost at the prices you paid, and lists what it could not price. Cooked meals keep their cost, and the history shows the week's total.
-- **Dish photos:** a recipe page shows a real photo of a similar dish from TheMealDB or Wikimedia Commons, labelled "Similar dish" with its credit. A photo appears only when the dish's name sits inside the recipe's title, and a vegetarian or vegan recipe never shows a photo of a dish with meat in it. Only the recipe title is sent; set `CHEFNOVA_DISH_PHOTOS=0` to turn lookups off.
+- **On a phone:** a navigation bar appears at the top on narrow screens, with larger buttons and tighter spacing; the desktop layout is unchanged.
+- **Less typing:** one-tap quick picks on Get Recipe, and a sample receipt to try the receipt and OCR flow without your own.
+- **Cooking mode:** a step tracker, the step's action as an icon, the ingredients that step uses, an "Up next" preview, and timers found in the step text.
+- **Dish photos:** recipe cards, the recipe page and cooking mode show a real photo of a similar dish from TheMealDB or Wikimedia Commons, labelled "Similar dish" with its credit. A photo appears only when the dish's name sits inside the recipe's title, and a vegetarian or vegan recipe never shows a photo of a dish with meat in it. Only the recipe title is sent; set `CHEFNOVA_DISH_PHOTOS=0` to turn lookups off.
 - **Plan my week:** pick 2–5 dinners. Each night takes the recipe that uses the most food about to expire, counting only what the nights before it leave in the pantry. You get one shopping list for the plan, and the plan names any expiring food it could not use.
 - **Your account:**
   - Email verification and password reset by emailed code.
   - Sign-in lockout after repeated failures.
   - Password change, data export as JSON, and account deletion.
 
-Setup for email, reviewers and the demo pantry is in [app/INSTALL.md](app/INSTALL.md#5d--email-reviewers-and-the-demo-pantry-optional).
+How these screens compare with other recipe apps is in [docs/ui_benchmark.md](docs/ui_benchmark.md). Setup for email, reviewers and the demo pantry is in [app/INSTALL.md](app/INSTALL.md#5d--email-reviewers-and-the-demo-pantry-optional).
 
 > **Not an allergy checker.** The dietary filters are preference filters. Nothing in this project establishes allergy safety, and the app says so above every set of recommendations.
 
@@ -93,7 +96,7 @@ docs/
     track_b/                    benchmark dataset, protocol, raw results, manual review
     track_b/annotation/         blind sheet and guide for a second annotator
   figures/                    report figures: charts, architecture and schema diagrams
-tests/                      pytest suite (370 tests)
+tests/                      pytest suite (388 tests)
 validation/
   track_b/                    Experiments 1–4 (benchmark, saved labels, charts, agreement)
   extraction/                 Experiment 5 (synthetic receipts, typed lists, voice)
@@ -119,7 +122,7 @@ Enter your own Groq and/or Gemini API key on the **My Inventory** page; either p
 Run the tests (10 are skipped unless a Postgres test URL is set):
 
 ```bash
-pytest tests/ -q
+python -m pytest tests -q        # plain `pytest` also works (pytest.ini)
 ```
 
 ## Reproduce the evaluation
