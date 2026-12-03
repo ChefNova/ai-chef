@@ -105,3 +105,22 @@ def test_recipe_cards_show_a_labelled_similar_dish_photo(monkeypatch):
     assert not app.exception, app.exception
     cards = [item.value for item in app.markdown if '<div class="recipe-card">' in item.value]
     assert cards and 'src="https://img.example/pasta.jpg"' in cards[0] and "Similar dish" in cards[0]
+
+
+def test_home_invites_a_key_then_shrinks_to_a_status_line_and_inventory_points_there():
+    app = session()
+    html = " ".join(item.value for item in app.markdown)
+    assert "Wake up your AI chef" in html and "never saved" in html
+    assert [button.label for button in app.get("link_button")] == ["Get a free Groq key ↗", "Get a Gemini key ↗"]
+    app.session_state["page"] = "My Inventory"
+    app.run()
+    assert any("Add it on Home" in item.value for item in app.info)
+    app.session_state["page"] = "Home"
+    app.run()
+    app.text_input(key="groq_api_key_input").set_value("gsk-test-only").run()
+    html = " ".join(item.value for item in app.markdown)
+    assert "Wake up your AI chef" not in html and "Your AI chef is ready" in html and "Groq connected" in html
+    assert app.session_state["groq_api_key"] == "gsk-test-only"
+    app.session_state["page"] = "My Inventory"
+    app.run()
+    assert any("AI connected (Groq)" in item.value for item in app.caption)

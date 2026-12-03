@@ -96,7 +96,7 @@ docs/
     track_b/                    benchmark dataset, protocol, raw results, manual review
     track_b/annotation/         blind sheet and guide for a second annotator
   figures/                    report figures: charts, architecture and schema diagrams
-tests/                      pytest suite (388 tests)
+tests/                      pytest suite (389 tests)
 validation/
   track_b/                    Experiments 1–4 (benchmark, saved labels, charts, agreement)
   extraction/                 Experiment 5 (synthetic receipts, typed lists, voice)
@@ -117,7 +117,7 @@ pip install -r app/requirements.txt
 streamlit run ChefNova_app_UI.py                        # http://localhost:8501
 ```
 
-Enter your own Groq and/or Gemini API key on the **My Inventory** page; either provider works on its own. Keys can instead go in `app/.env` as `GROQ_API_KEY` and `GEMINI_API_KEY` (see [app/.env.example](app/.env.example)). No key is stored in this repository. Without `CHEFNOVA_DATABASE_URL`, data is saved to a local SQLite file. Google sign-in, Supabase, and troubleshooting are covered in [app/INSTALL.md](app/INSTALL.md).
+Enter your own Groq and/or Gemini API key in the key card on **Home**; either provider works on its own. Keys can instead go in `app/.env` as `GROQ_API_KEY` and `GEMINI_API_KEY` (see [app/.env.example](app/.env.example)). No key is stored in this repository. Without `CHEFNOVA_DATABASE_URL`, data is saved to a local SQLite file. Google sign-in, Supabase, and troubleshooting are covered in [app/INSTALL.md](app/INSTALL.md).
 
 Run the tests (10 are skipped unless a Postgres test URL is set):
 

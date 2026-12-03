@@ -295,6 +295,24 @@ div.stButton > button:hover {
 .recipe-image.photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .recipe-image.photo span { position: absolute; left: 8px; bottom: 8px; font-size: 11px; color: #fff;
     background: rgba(0,0,0,.45); border-radius: 999px; padding: 2px 8px; }
+/* Home's AI key card. */
+.st-key-ai_keys_card { background: linear-gradient(135deg, #2A231E 0%, #4A3326 55%, #8F4A22 100%); border-radius: 22px;
+    padding: 30px 34px 22px; box-shadow: 0 14px 36px rgba(74,48,26,.22); }
+.st-key-ai_keys_card [data-testid="stWidgetLabel"] p { color: #F6EFE4 !important; font-weight: 600; }
+.st-key-ai_keys_card [data-testid="stTooltipIcon"] svg { stroke: #E8C2A6; }
+.keys-eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .14em; color: #E8A275; }
+.keys-title { font-size: 32px; font-weight: 750; color: #FBF5EE; margin-top: 6px; letter-spacing: -.02em; line-height: 1.15; }
+.keys-sub { font-size: 15px; color: #E4DACC; margin-top: 8px; max-width: 680px; line-height: 1.5; }
+.keys-steps { display: flex; gap: 12px; margin: 18px 0 16px; flex-wrap: wrap; }
+.keys-steps div { flex: 1 1 200px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14); border-radius: 14px;
+    padding: 12px 14px; font-size: 13px; color: #F1E7DA; line-height: 1.45; }
+.keys-steps b { display: inline-flex; width: 22px; height: 22px; border-radius: 50%; background: #E8A275; color: #2A231E;
+    align-items: center; justify-content: center; font-size: 12px; margin-right: 8px; }
+.st-key-ai_keys_card [data-testid="stLinkButton"] a { background: #FBF5EE; color: #2A231E; border: none; font-weight: 600; }
+.keys-privacy { font-size: 12px; color: #D9C9B6; margin-top: 4px; }
+.st-key-ai_keys_ok { background: rgba(233,242,229,.92); border: 1px solid #cfe0c6; border-radius: 16px; padding: 10px 16px; }
+.keys-ok { font-size: 14px; color: #2F4A2A; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.keys-dot { width: 10px; height: 10px; border-radius: 50%; background: #4C8A3F; box-shadow: 0 0 0 4px rgba(76,138,63,.18); }
 /* The quick navigation bar is for phones, where the sidebar is folded away. */
 .st-key-mobile_nav { display: none; }
 @media (max-width: 640px) {
@@ -304,6 +322,8 @@ div.stButton > button:hover {
     .page-title { font-size: 25px; }
     .page-subtitle { font-size: 13px; margin-bottom: 14px; }
     .hero-title { font-size: 26px !important; }
+    .st-key-ai_keys_card { padding: 22px 18px 16px; }
+    .keys-title { font-size: 25px; }
     .card, .chat-card { padding: 16px !important; border-radius: 16px; }
     .recipe-card:hover { transform: none; }
     .recipe-reason { min-height: 0; }
@@ -1541,7 +1561,7 @@ def show_onboarding():
             st.markdown("**3. Connect an AI provider**")
             st.caption(
                 "ChefNova uses your own free API key. Get one from Groq (console.groq.com/keys) or "
-                "Google AI Studio (aistudio.google.com/apikey), then paste it on the My Inventory page. "
+                "Google AI Studio (aistudio.google.com/apikey), then paste it in the key card on Home. "
                 "Keys stay in this browser session and are never saved."
             )
             st.form_submit_button("Save and start", type="primary", on_click=finish_onboarding)
@@ -1566,6 +1586,71 @@ def show_freshness():
 
 
 # ---------- Home ----------
+def ai_connected():
+    return bool((st.session_state.get("groq_api_key") or "").strip() or (st.session_state.get("gemini_api_key") or "").strip())
+
+
+def ai_provider_names():
+    names = [name for name, key in (("Groq", "groq_api_key"), ("Gemini", "gemini_api_key"))
+             if (st.session_state.get(key) or "").strip()]
+    return " + ".join(names)
+
+
+def ai_key_inputs():
+    """The two key boxes. A key lives only in this session: never in the database, files, or logs."""
+    groq_col, gemini_col = st.columns(2)
+    with groq_col:
+        st.session_state.groq_api_key = st.text_input(
+            "Groq API key · recommended", value=st.session_state.groq_api_key, type="password",
+            placeholder="gsk_…", key="groq_api_key_input",
+            help="Free at console.groq.com/keys. ChefNova tries Groq first.")
+    with gemini_col:
+        st.session_state.gemini_api_key = st.text_input(
+            "Gemini API key · optional backup", value=st.session_state.gemini_api_key, type="password",
+            placeholder="AIza…", key="gemini_api_key_input",
+            help="Free at aistudio.google.com/apikey. Used when Groq is busy.")
+
+
+def show_ai_keys_card():
+    """Home's AI key card: a full invitation until a key is added, then a slim status line."""
+    # A key typed in the last run is in the box's own state before the box is drawn again; use it now,
+    # so the card turns into the status line straight away.
+    for name in ("groq_api_key", "gemini_api_key"):
+        typed = st.session_state.get(f"{name}_input")
+        if typed is not None:
+            st.session_state[name] = typed
+    if ai_connected():
+        with st.container(key="ai_keys_ok"):
+            left, right = st.columns([3, 1.2], vertical_alignment="center")
+            left.markdown(
+                f'<div class="keys-ok"><span class="keys-dot"></span><b>Your AI chef is ready</b> · {_esc(ai_provider_names())}'
+                ' connected for this session</div>', unsafe_allow_html=True)
+            with right.popover("Change keys", use_container_width=True):
+                ai_key_inputs()
+        return
+    with st.container(key="ai_keys_card"):
+        st.markdown(
+            """
+            <div class="keys-eyebrow">ONE MINUTE SETUP · FREE</div>
+            <div class="keys-title">Wake up your AI chef 🔑</div>
+            <div class="keys-sub">ChefNova reads your receipts and invents recipes with your own free AI key.
+            Bring one, and the whole kitchen comes alive.</div>
+            <div class="keys-steps">
+                <div><b>1</b>Get a free Groq key: sign in, then <i>Create API key</i>.</div>
+                <div><b>2</b>Paste it below. Gemini is an optional backup.</div>
+                <div><b>3</b>Start cooking. The key stays in this browser session, never saved.</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        link1, link2, _spacer = st.columns([1, 1, 1.4])
+        link1.link_button("Get a free Groq key ↗", "https://console.groq.com/keys", use_container_width=True)
+        link2.link_button("Get a Gemini key ↗", "https://aistudio.google.com/apikey", use_container_width=True)
+        ai_key_inputs()
+        st.markdown('<div class="keys-privacy">🔒 Never written to the database, files, or logs. Close the tab and it is gone.</div>',
+                    unsafe_allow_html=True)
+
+
 def show_home():
     if not (st.session_state.get("account") or {}).get("onboarded", True):
         show_onboarding()
@@ -1610,6 +1695,9 @@ def show_home():
         else:
             st.session_state.page = "Get Recipe"
         st.rerun()
+
+    st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
+    show_ai_keys_card()
 
     st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
     c1, c2, c3 = st.columns(3, gap="medium")
@@ -1679,26 +1767,13 @@ def show_inventory():
 
         with left:
             st.markdown('<div class="section-title">1. Choose an input method</div>', unsafe_allow_html=True)
-            st.markdown("### 🔑 AI API Keys")
-            st.caption("Keys are used only for this session and are not written to the repository, database, or logs.")
-            st.caption("Recipes use Groq first, with Gemini as fallback. Either key works on its own.")
-            key_col1, key_col2 = st.columns(2)
-            with key_col1:
-                st.session_state.gemini_api_key = st.text_input(
-                    "Gemini API key",
-                    value=st.session_state.gemini_api_key,
-                    type="password",
-                    placeholder="Enter Gemini API key",
-                    key="gemini_api_key_input",
-                )
-            with key_col2:
-                st.session_state.groq_api_key = st.text_input(
-                    "Groq API key",
-                    value=st.session_state.groq_api_key,
-                    type="password",
-                    placeholder="Enter Groq API key",
-                    key="groq_api_key_input",
-                )
+            if ai_connected():
+                st.caption(f"✓ AI connected ({ai_provider_names()}). Change keys on Home.")
+            else:
+                st.info("Reading receipts, typed lists and voice needs your free AI key. Add it on Home in a minute.")
+                if st.button("🔑 Add my AI key", key="inventory_add_key"):
+                    st.session_state.page = "Home"
+                    st.rerun()
 
             receipt_tab, type_tab, voice_tab = st.tabs(["🧾 Receipt", "⌨️ Type", "🎙 Voice"])
 

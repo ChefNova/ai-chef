@@ -45,7 +45,7 @@ Verify: `tesseract --version`
 
 ## 5 — Configure environment variables (optional)
 
-API keys are optional here: each user can paste their own Groq or Gemini key on the **My Inventory** page, and it is kept only for that session. To set keys or other settings for the whole server, copy the template **inside `app/`**, because that is the only `.env` the app loads (`app/receipt_extractor.py` and `app/recipe_recommendations.py` read `app/.env`):
+API keys are optional here: each user can paste their own Groq or Gemini key in the key card on **Home**, and it is kept only for that session. To set keys or other settings for the whole server, copy the template **inside `app/`**, because that is the only `.env` the app loads (`app/receipt_extractor.py` and `app/recipe_recommendations.py` read `app/.env`):
 
 ```bash
 # macOS / Linux
@@ -132,5 +132,5 @@ Plain `pytest` works too: `pytest.ini` puts the repository root on the import pa
 | `tesseract: command not found` | Add Tesseract to your system PATH |
 | `ModuleNotFoundError: No module named 'app'` in tests | Run the tests from the repository root with `python -m pytest tests -q` |
 | Other `ModuleNotFoundError` | Re-run `pip install -r app/requirements.txt` |
-| API keys are ignored | Put them in `app/.env`, not a `.env` in the repository root, or paste them on the My Inventory page |
+| API keys are ignored | Put them in `app/.env`, not a `.env` in the repository root, or paste them in the key card on Home |
 | Blank recipe results | Check that `GROQ_API_KEY` or `GEMINI_API_KEY` is valid |
