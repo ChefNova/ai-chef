@@ -91,8 +91,8 @@ st.set_page_config(page_title="ChefNova", page_icon="🍳", layout="wide")
 st.markdown(
     """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-html, body, [class*="css"] { font-family: Inter, sans-serif; }
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+html, body, [class*="css"], .stApp, button, input, textarea { font-family: 'Plus Jakarta Sans', Inter, sans-serif; }
 .stApp {
     background: linear-gradient(rgba(248,246,241,.91),rgba(248,246,241,.95)),
                 url("https://images.unsplash.com/photo-1498837167922-ddd27525d352?auto=format&fit=crop&w=2200&q=85");
@@ -216,18 +216,10 @@ html, body, [class*="css"] { font-family: Inter, sans-serif; }
 }
 
 div.stButton > button {
-    border-radius: 10px;
+    border-radius: 12px;
     min-height: 42px;
     font-weight: 600;
-    border: 1px solid #c9794b;
-    background: #c9794b;
-    color: white;
     transition: all .15s ease;
-}
-div.stButton > button:hover {
-    background: #ae6239;
-    border-color: #ae6239;
-    color: white;
 }
 
 /* The page is light. Tab labels and typed fields were inheriting white theme text. */
@@ -313,6 +305,145 @@ div.stButton > button:hover {
 .st-key-ai_keys_ok { background: rgba(233,242,229,.92); border: 1px solid #cfe0c6; border-radius: 16px; padding: 10px 16px; }
 .keys-ok { font-size: 14px; color: #2F4A2A; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .keys-dot { width: 10px; height: 10px; border-radius: 50%; background: #4C8A3F; box-shadow: 0 0 0 4px rgba(76,138,63,.18); }
+
+/* ==================== Theme: warm, modern kitchen ==================== */
+:root {
+    --ink: #1F1A17; --muted: #6B625A; --line: #EADFD2; --cream: #FBF7F1;
+    --terra: #C8643B; --terra-dark: #A84F2B; --terra-soft: #FBEDE4;
+    --sage: #5E7F55; --sage-soft: #EAF2E6; --saffron: #E9A23B;
+    --shadow: 0 1px 2px rgba(60,40,20,.04), 0 10px 30px rgba(74,48,26,.07);
+}
+.stApp {
+    background:
+        radial-gradient(1100px 560px at 105% -8%, rgba(233,162,59,.20), transparent 62%),
+        radial-gradient(900px 520px at -12% 108%, rgba(94,127,85,.16), transparent 60%),
+        radial-gradient(700px 420px at 55% 35%, rgba(200,100,59,.05), transparent 70%),
+        var(--cream);
+    background-attachment: fixed;
+    color: var(--ink);
+}
+[data-testid="stHeader"] { background: rgba(251,247,241,.72); backdrop-filter: blur(10px); }
+
+/* Headings */
+.page-title, .hero-title, .section-title, .recipe-name, .keys-title, .brand-title, .feat-title {
+    font-family: 'Fraunces', Georgia, serif; letter-spacing: -.01em;
+}
+.page-title { font-size: 40px; font-weight: 650; line-height: 1.08; color: var(--ink); margin: 2px 0 6px; }
+.page-subtitle { font-size: 15.5px; color: var(--muted); line-height: 1.55; max-width: 760px; margin-bottom: 26px; }
+.section-title { font-size: 22px; font-weight: 600; color: var(--ink); }
+.ph { margin-bottom: 4px; }
+.ph-eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 800; letter-spacing: .14em;
+    text-transform: uppercase; color: var(--terra-dark); background: var(--terra-soft); border-radius: 999px; padding: 5px 12px; }
+
+/* Sidebar */
+[data-testid="stSidebar"] { background: rgba(255,253,250,.86); border-right: 1px solid var(--line); backdrop-filter: blur(14px); }
+.brand { display: flex; align-items: center; gap: 12px; padding: 4px 6px 18px; }
+.brand-mark { width: 44px; height: 44px; border-radius: 14px; display: flex; align-items: center; justify-content: center;
+    font-size: 24px; background: linear-gradient(135deg, #E9A23B, #C8643B); box-shadow: 0 8px 18px rgba(200,100,59,.30); }
+.brand-title { font-size: 26px; font-weight: 700; color: var(--ink); line-height: 1; }
+.brand-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.nav-label { font-size: 11px; font-weight: 800; letter-spacing: .14em; color: #A0948A; margin: 14px 8px 6px; }
+[class*="st-key-nav_"] div.stButton > button {
+    background: transparent; border: none; color: #3B332D; box-shadow: none; justify-content: flex-start;
+    min-height: 40px; padding: 0 12px; border-radius: 12px; font-weight: 600;
+}
+[class*="st-key-nav_"] div.stButton > button > div { justify-content: flex-start; }
+[class*="st-key-nav_"] div.stButton > button:hover { background: var(--terra-soft); color: var(--terra-dark); }
+.st-key-nav_logout div.stButton > button { color: var(--muted); font-weight: 500; }
+.side-status { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; font-size: 13px;
+    color: var(--muted); line-height: 1.6; box-shadow: var(--shadow); }
+.side-status b { color: var(--ink); }
+
+/* Buttons */
+div.stButton > button, [data-testid="stFormSubmitButton"] button, [data-testid="stDownloadButton"] button {
+    border-radius: 12px; min-height: 42px; font-weight: 650; transition: all .15s ease;
+}
+[data-testid="stBaseButton-secondary"], [data-testid="stBaseButton-secondaryFormSubmit"] {
+    background: #fff; color: var(--ink); border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(60,40,20,.05);
+}
+[data-testid="stBaseButton-secondary"]:hover, [data-testid="stBaseButton-secondaryFormSubmit"]:hover {
+    background: var(--terra-soft); color: var(--terra-dark); border-color: #EBC3AA;
+}
+[data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primaryFormSubmit"] {
+    background: linear-gradient(135deg, #DB7A43, #C0532E); color: #fff; border: none;
+    box-shadow: 0 8px 18px rgba(200,100,59,.28);
+}
+[data-testid="stBaseButton-primary"]:hover, [data-testid="stBaseButton-primaryFormSubmit"]:hover {
+    background: linear-gradient(135deg, #C96A36, #A84F2B); color: #fff; transform: translateY(-1px);
+}
+
+/* Cards, containers, tabs, inputs */
+.card, .chat-card, .recipe-card { border: 1px solid var(--line); border-radius: 22px; box-shadow: var(--shadow); background: rgba(255,255,255,.92); }
+[data-testid="stVerticalBlockBorderWrapper"], [data-testid="stExpander"] details {
+    border-color: var(--line) !important; border-radius: 20px !important; background: rgba(255,255,255,.82);
+    box-shadow: var(--shadow);
+}
+[data-testid="stExpander"] summary { font-weight: 600; }
+[data-baseweb="tab-list"] { gap: 6px; border-bottom: 1px solid var(--line); }
+[data-baseweb="tab"] { border-radius: 12px 12px 0 0; padding: 8px 14px !important; }
+[data-baseweb="tab-highlight"] { background-color: var(--terra) !important; height: 3px !important; border-radius: 3px; }
+[data-testid="stTextInput"] [data-baseweb="input"], [data-testid="stTextArea"] [data-baseweb="textarea"],
+[data-testid="stNumberInput"] [data-baseweb="input"], [data-baseweb="select"] > div {
+    border-radius: 12px !important; border-color: var(--line) !important;
+}
+[data-testid="stTextInput"] [data-baseweb="input"]:focus-within, [data-testid="stTextArea"] [data-baseweb="textarea"]:focus-within {
+    border-color: var(--terra) !important; box-shadow: 0 0 0 3px rgba(200,100,59,.15);
+}
+[data-testid="stBaseButton-pills"], [data-testid="stBaseButton-pillsActive"] { border-radius: 999px; font-weight: 600; }
+[data-testid="stBaseButton-pills"] { background: #fff; border: 1px solid var(--line); color: #3B332D; }
+[data-testid="stBaseButton-pillsActive"] { background: var(--terra-soft); border: 1px solid var(--terra); color: var(--terra-dark); }
+.pill { background: #fff; border: 1px solid var(--line); color: var(--muted); font-weight: 600; }
+
+/* Recipe cards */
+.recipe-image { height: 170px; }
+.recipe-name { font-size: 21px; font-weight: 600; line-height: 1.2; }
+.recipe-body { padding: 18px 18px 16px; }
+.score-badge { background: var(--terra-soft); color: var(--terra-dark); }
+
+/* Home */
+.hero { position: relative; overflow: hidden; border-radius: 28px; padding: 38px 40px 34px;
+    background: linear-gradient(120deg, rgba(255,255,255,.96) 0%, rgba(255,250,244,.94) 55%, rgba(251,237,228,.95) 100%);
+    border: 1px solid var(--line); box-shadow: 0 18px 50px rgba(74,48,26,.10); }
+.hero-greet { font-size: 14px; font-weight: 700; color: var(--terra-dark); }
+.hero-title { font-size: 52px !important; font-weight: 650 !important; line-height: 1.03 !important; color: var(--ink) !important;
+    margin-top: 10px !important; max-width: 640px; }
+.hero-title .hl { color: var(--terra); font-style: italic; }
+.hero-sub { font-size: 16px; color: var(--muted); line-height: 1.55; margin-top: 14px; max-width: 560px; }
+.hero-stats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.hero-stats span { font-size: 13px; font-weight: 650; background: #fff; border: 1px solid var(--line); border-radius: 999px;
+    padding: 7px 13px; color: #3B332D; }
+.hero-stats span.ok { background: var(--sage-soft); border-color: #CFE0C6; color: #35512F; }
+.hero-stats span.warn { background: #FFF4E2; border-color: #F1D9AE; color: #7A5314; }
+.hero-art { position: absolute; right: 26px; top: 50%; transform: translateY(-50%); width: 300px; }
+.hero { padding-right: 350px; }
+.ask-label { font-family: 'Fraunces', Georgia, serif; font-size: 21px; font-weight: 600; margin: 22px 0 6px; color: var(--ink); }
+.feat-icon { width: 48px; height: 48px; border-radius: 15px; display: flex; align-items: center; justify-content: center;
+    font-size: 24px; background: var(--terra-soft); }
+.feat-icon.g { background: var(--sage-soft); } .feat-icon.y { background: #FFF1D8; }
+.feat-title { font-size: 20px; font-weight: 600; margin-top: 12px; color: var(--ink); }
+@media (max-width: 1100px) { .hero-art { display: none; } .hero { padding-right: 40px; } }
+@media (max-width: 640px) {
+    .page-title { font-size: 30px; }
+    .hero { padding: 24px 20px 22px; border-radius: 22px; }
+    .hero-title { font-size: 34px !important; }
+    .ph-eyebrow { font-size: 11px; }
+}
+
+/* Sign-in screen */
+.auth-story { padding: 28px 8px 0; }
+.auth-title { font-family: 'Fraunces', Georgia, serif; font-size: 50px; font-weight: 650; line-height: 1.05; color: var(--ink);
+    margin-top: 34px; letter-spacing: -.01em; }
+.auth-title .hl { color: var(--terra); font-style: italic; }
+.auth-sub { font-size: 16px; color: var(--muted); line-height: 1.6; margin-top: 14px; max-width: 520px; }
+.auth-points { display: grid; gap: 10px; margin-top: 26px; max-width: 520px; }
+.auth-points div { display: flex; align-items: center; gap: 12px; background: rgba(255,255,255,.8); border: 1px solid var(--line);
+    border-radius: 16px; padding: 12px 14px; font-size: 14px; color: #3B332D; box-shadow: var(--shadow); }
+.auth-points span { width: 36px; height: 36px; border-radius: 12px; background: var(--terra-soft); display: flex;
+    align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+.auth-form-title { font-family: 'Fraunces', Georgia, serif; font-size: 30px; font-weight: 650; color: var(--ink);
+    margin: 40px 0 4px; line-height: 1.2; }
+.auth-form-sub { font-size: 14px; color: var(--muted); margin-bottom: 12px; }
+@media (max-width: 640px) { .auth-title { font-size: 34px; margin-top: 18px; } .auth-points { display: none; } .auth-form-title { margin-top: 10px; } }
 /* The quick navigation bar is for phones, where the sidebar is folded away. */
 .st-key-mobile_nav { display: none; }
 @media (max-width: 640px) {
@@ -1321,8 +1452,35 @@ def require_login():
     """
     if st.user.get("is_logged_in") or st.session_state.get("password_user"):
         return
-    st.markdown("## 🍳 ChefNova")
-    st.write("Sign in to open your saved pantry, or create an account.")
+    story, forms = st.columns([1.15, 1], gap="large")
+    with story:
+        st.markdown(
+            """
+            <div class="auth-story">
+                <div class="brand"><div class="brand-mark">🍳</div>
+                <div><div class="brand-title">ChefNova</div><div class="brand-sub">Your AI kitchen companion</div></div></div>
+                <div class="auth-title">Cook more of what you <span class="hl">already have.</span></div>
+                <div class="auth-sub">Snap a receipt, tell ChefNova your diet, and get dinner ideas that fit your fridge,
+                your time and your taste.</div>
+                <div class="auth-points">
+                    <div><span>🧾</span>Receipts, typed lists or your voice become a pantry you confirm.</div>
+                    <div><span>🥗</span>Every recipe is checked against your diet and allergens in code.</div>
+                    <div><span>🗓</span>Plan the week around what expires first, with one shopping list.</div>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    forms.markdown('<div class="auth-form-title">Welcome back 👋</div>'
+                   '<div class="auth-form-sub">Sign in to open your saved pantry, or create an account.</div>',
+                   unsafe_allow_html=True)
+    with forms:
+        show_auth_forms()
+    st.stop()
+
+
+def show_auth_forms():
+    """The sign-in, create-account and reset forms."""
     if error := st.session_state.pop("auth_error", None):
         st.error(error)
     if notice := st.session_state.pop("auth_notice", None):
@@ -1365,7 +1523,6 @@ def require_login():
     if google_login_configured():
         st.divider()
         st.button("Sign in with Google", on_click=st.login)
-    st.stop()
 
 
 def profile_for_signed_in_user():
@@ -1448,68 +1605,56 @@ except (*SAVE_ERRORS, OSError) as exc:
 
 
 # ---------- Sidebar ----------
+SIDEBAR_NAV = [("⌂  Home", "Home"), ("▦  My Inventory", "My Inventory"), ("＋  Get Recipe", "Get Recipe"),
+               ("🗓  Plan My Week", "Plan My Week"), ("🛒  Shopping List", "Shopping List"),
+               ("♡  Saved & History", "Saved & History"), ("⚙  Account", "Account"), ("🏷  Label review", "Label review"),
+               ("◎  Evaluation Plan", "Evaluation Plan")]
+
+
+def sidebar_nav_button(label, target):
+    slug = re.sub(r"[^a-z0-9]+", "_", target.lower()).strip("_")
+    with st.container(key=f"nav_{slug}"):
+        if st.button(label, use_container_width=True, key=f"nav_button_{slug}"):
+            st.session_state.page = target
+            st.rerun()
+
+
 with st.sidebar:
     st.markdown(
         """
         <div class="brand">
-            <div class="brand-title">🍳 ChefNova</div>
-            <div class="brand-sub">Your AI kitchen companion</div>
+            <div class="brand-mark">🍳</div>
+            <div><div class="brand-title">ChefNova</div><div class="brand-sub">Your AI kitchen companion</div></div>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
-    st.caption(f"Signed in as {st.user.get('email') if st.user.get('is_logged_in') else st.session_state.profile}")
-    st.button("Log out", use_container_width=True, on_click=log_out)
+    st.markdown('<div class="nav-label">COOK</div>', unsafe_allow_html=True)
+    for label, target in SIDEBAR_NAV[:5]:
+        sidebar_nav_button(label, target)
+    st.markdown('<div class="nav-label">YOU</div>', unsafe_allow_html=True)
+    for label, target in SIDEBAR_NAV[5:]:
+        if target != "Label review" or is_admin():
+            sidebar_nav_button(label, target)
+    # The current page's button is highlighted.
+    active = re.sub(r"[^a-z0-9]+", "_", st.session_state.page.lower()).strip("_")
+    st.markdown(f"<style>section[data-testid='stSidebar'] .st-key-nav_{active} div.stButton > button "
+                f"{{ background: var(--terra-soft); "
+                f"color: var(--terra-dark); box-shadow: inset 3px 0 0 var(--terra); }}</style>", unsafe_allow_html=True)
 
-    if st.button("⌂  Home", use_container_width=True):
-        st.session_state.page = "Home"
-        st.rerun()
-    if st.button("▦  My Inventory", use_container_width=True):
-        st.session_state.page = "My Inventory"
-        st.rerun()
-    if st.button("＋  Get Recipe", use_container_width=True):
-        st.session_state.page = "Get Recipe"
-        st.rerun()
-    if st.button("🗓  Plan My Week", use_container_width=True):
-        st.session_state.page = "Plan My Week"
-        st.rerun()
-    if st.button("🛒  Shopping List", use_container_width=True):
-        st.session_state.page = "Shopping List"
-        st.rerun()
-    if st.button("♡  Saved & History", use_container_width=True):
-        st.session_state.page = "Saved & History"
-        st.rerun()
-    if st.button("⚙  Account", use_container_width=True):
-        st.session_state.page = "Account"
-        st.rerun()
-    if is_admin() and st.button("🏷  Label review", use_container_width=True):
-        st.session_state.page = "Label review"
-        st.rerun()
-    if st.button("◎  Evaluation Plan", use_container_width=True):
-        st.session_state.page = "Evaluation Plan"
-        st.rerun()
-
-    st.markdown("---")
     soon_count, expired_count = len(use_soon_items()), len(expired_items())
-    freshness = ""
+    lines = [("✓ Pantry confirmed" if st.session_state.confirmed else "● Pantry needs a quick check"),
+             f"{len(st.session_state.inventory)} items in your pantry"]
     if soon_count:
-        freshness += f"{soon_count} to use soon<br>"
+        lines.append(f"🕒 {soon_count} to use soon")
     if expired_count:
-        freshness += f"{expired_count} past its date<br>"
-    st.markdown(
-        f"""
-        <div class="small-note">
-        <b>Inventory status</b><br><br>
-        {'✓ Confirmed' if st.session_state.confirmed else '! Needs review'}<br>
-        {len(st.session_state.inventory)} pantry items<br>{freshness}<br>
-        <b>Design principle</b><br><br>
-        You control what is actually in your kitchen.<br><br>
-        ChefNova interprets, recommends, and adapts.
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+        lines.append(f"⚠ {expired_count} past its date")
+    st.markdown('<div style="height:14px"></div><div class="side-status"><b>Your kitchen</b><br>'
+                + "<br>".join(html.escape(line) for line in lines) + "</div>", unsafe_allow_html=True)
+    st.caption(f"Signed in as {st.user.get('email') if st.user.get('is_logged_in') else st.session_state.profile}")
+    with st.container(key="nav_logout"):
+        st.button("Log out", use_container_width=True, on_click=log_out)
 
 
 # ---------- Onboarding ----------
@@ -1566,6 +1711,13 @@ def show_onboarding():
             )
             st.form_submit_button("Save and start", type="primary", on_click=finish_onboarding)
         st.button("Skip for now", key="onboard_skip", on_click=finish_onboarding, kwargs={"skip": True})
+
+
+def page_header(eyebrow, title, subtitle=""):
+    """Every page opens the same way: a small label, a headline, and one line on what it is for."""
+    sub = f'<div class="page-subtitle">{_esc(subtitle)}</div>' if subtitle else ""
+    st.markdown(f'<div class="ph"><span class="ph-eyebrow">{_esc(eyebrow)}</span>'
+                f'<div class="page-title">{_esc(title)}</div>{sub}</div>', unsafe_allow_html=True)
 
 
 def show_freshness():
@@ -1651,22 +1803,59 @@ def show_ai_keys_card():
                     unsafe_allow_html=True)
 
 
+HERO_ART = """<svg viewBox="0 0 500 390" width="300" height="234" aria-hidden="true">
+<circle cx="250" cy="190" r="180" fill="#F7DCC8"/>
+<path d="M78 70l5 13 13 5-13 5-5 13-5-13-13-5 13-5z" fill="#E8A275"/>
+<path d="M430 48l4 10 10 4-10 4-4 10-4-10-10-4 10-4z" fill="#E8A275"/>
+<circle cx="440" cy="150" r="7" fill="#E8C2A6"/><circle cx="60" cy="240" r="9" fill="#E8C2A6"/>
+<ellipse cx="250" cy="330" rx="78" ry="14" fill="#E9D8C4"/>
+<ellipse cx="250" cy="200" rx="172" ry="42" fill="#EADFCF"/>
+<ellipse cx="175" cy="178" rx="52" ry="23" transform="rotate(-24 175 178)" fill="#6E8B5E"/>
+<ellipse cx="330" cy="176" rx="54" ry="23" transform="rotate(26 330 176)" fill="#5E7B4E"/>
+<ellipse cx="250" cy="158" rx="56" ry="25" transform="rotate(-6 250 158)" fill="#8FA97A"/>
+<circle cx="292" cy="190" r="22" fill="#D9573B"/><circle cx="285" cy="183" r="6" fill="#F08A6E"/>
+<circle cx="205" cy="196" r="19" fill="#D9573B"/><circle cx="199" cy="190" r="5" fill="#F08A6E"/>
+<circle cx="250" cy="200" r="10" fill="#E9C98F"/><circle cx="232" cy="210" r="9" fill="#E9C98F"/>
+<circle cx="268" cy="212" r="9" fill="#E9C98F"/><circle cx="335" cy="208" r="9" fill="#E9C98F"/>
+<path d="M78 200 A172 42 0 0 0 422 200 Q412 322 250 330 Q88 322 78 200 Z" fill="#FFFDF9" stroke="#D9CBB8" stroke-width="3"/>
+<path d="M96 250 Q250 290 404 250" stroke="#C8643B" stroke-width="10" fill="none" stroke-linecap="round"/>
+<circle cx="398" cy="300" r="48" fill="#5E7F55" stroke="#FFFDF9" stroke-width="7"/>
+<path d="M376 300 l15 15 l29 -30" stroke="#FFFFFF" stroke-width="10" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>"""
+
+
+def display_name():
+    """A friendly name for the greeting: the Google first name, else the part of the email before @, else the username."""
+    if st.user.get("is_logged_in"):
+        return st.user.get("given_name") or str(st.user.get("email") or "").split("@")[0] or "chef"
+    return st.session_state.get("profile") or "chef"
+
+
 def show_home():
     if not (st.session_state.get("account") or {}).get("onboarded", True):
         show_onboarding()
-    show_freshness()
+    soon = use_soon_items()
+    stats = [f"🥕 {len(st.session_state.inventory)} in your pantry"]
+    if soon:
+        stats.append(f"🕒 {len(soon)} to use soon")
+    confirmed = ('<span class="ok">✓ Pantry confirmed</span>' if st.session_state.confirmed
+                 else '<span class="warn">● Pantry needs a quick check</span>')
     st.markdown(
-        """
-        <div style="padding:30px 36px 26px 36px;border-radius:22px;background:rgba(255,255,255,.80);border:1px solid rgba(226,218,206,.88);box-shadow:0 10px 28px rgba(74,62,45,.06);backdrop-filter:blur(8px);">
-            <div class="hero-accent"></div>
-            <div style="font-size:12px;color:#8a705f;font-weight:700;letter-spacing:.10em;text-transform:uppercase;">YOUR AI KITCHEN COMPANION</div>
-            <div class="hero-title" style="font-size:34px;font-weight:700;color:#171717;margin-top:8px;line-height:1.15;">What can we cook with what you have?</div>
-            <div style="font-size:14px;color:#777;margin-top:10px;max-width:800px;line-height:1.5;">ChefNova turns your confirmed grocery inventory into ranked meals that fit your diet, preferences, and time.</div>
-            <div style="font-size:15px;font-weight:650;color:#333;margin-top:20px;">What are you in the mood for?</div>
+        f"""
+        <div class="hero">
+            <div class="hero-greet">Welcome back, {_esc(display_name())} 👋</div>
+            <div class="hero-title">What's cooking <span class="hl">tonight?</span></div>
+            <div class="hero-sub">Turn the food you already have into meals that fit your diet, your time and your mood.
+            No more staring into the fridge.</div>
+            <div class="hero-stats">{"".join(f"<span>{_esc(stat)}</span>" for stat in stats)}{confirmed}</div>
+            <div class="hero-art">{HERO_ART}</div>
         </div>
         """,
         unsafe_allow_html=True,
     )
+    st.markdown("<div style='height:16px'></div>", unsafe_allow_html=True)
+    show_freshness()
+    st.markdown('<div class="ask-label">What are you in the mood for?</div>', unsafe_allow_html=True)
 
     st.session_state.request = st.text_area(
         "Home meal request",
@@ -1688,7 +1877,7 @@ def show_home():
     )
 
     st.markdown("<div style='height:8px;'></div>", unsafe_allow_html=True)
-    if st.button("Find Recipes  →", key="home_find", use_container_width=True):
+    if st.button("Find Recipes  →", key="home_find", use_container_width=True, type="primary"):
         if not st.session_state.confirmed:
             st.info("Start by reviewing and confirming your inventory.")
             st.session_state.page = "My Inventory"
@@ -1707,8 +1896,8 @@ def show_home():
             st.markdown(
                 """
                 <div style="min-height:115px;">
-                    <div style="font-size:25px;">🧾</div>
-                    <div style="font-size:18px;font-weight:650;margin-top:7px;">Add groceries your way</div>
+                    <div class="feat-icon">🧾</div>
+                    <div class="feat-title">Add groceries your way</div>
                     <div class="small-note" style="margin-top:6px;">Upload a receipt, type ingredients, or use your voice. Review everything before it enters the pantry.</div>
                 </div>
                 """,
@@ -1724,8 +1913,8 @@ def show_home():
             st.markdown(
                 f"""
                 <div style="min-height:115px;">
-                    <div style="font-size:25px;">🥕</div>
-                    <div style="font-size:18px;font-weight:650;margin-top:7px;">My Inventory</div>
+                    <div class="feat-icon g">🥕</div>
+                    <div class="feat-title">My Inventory</div>
                     <div class="small-note" style="margin-top:6px;">{status}. ChefNova currently knows about {len(st.session_state.inventory)} pantry items.</div>
                 </div>
                 """,
@@ -1740,8 +1929,8 @@ def show_home():
             st.markdown(
                 """
                 <div style="min-height:115px;">
-                    <div style="font-size:25px;">🎯</div>
-                    <div style="font-size:18px;font-weight:650;margin-top:7px;">Explainable ranking</div>
+                    <div class="feat-icon y">🎯</div>
+                    <div class="feat-title">Explainable ranking</div>
                     <div class="small-note" style="margin-top:6px;">Groq proposes recipes, with Gemini as fallback. Recipe labels distinguish confirmed stock, missing ingredients, and amounts you need to check.</div>
                 </div>
                 """,
@@ -1754,11 +1943,8 @@ def show_home():
 
 # ---------- Inventory ----------
 def show_inventory():
-    st.markdown('<div class="page-title">My Inventory</div>', unsafe_allow_html=True)
-    st.markdown(
-        '<div class="page-subtitle">Add groceries by receipt, typing, or voice. Review the result before ChefNova treats it as true pantry data.</div>',
-        unsafe_allow_html=True,
-    )
+    page_header("🥕 My Inventory", "What's in your kitchen?",
+                "Snap a receipt, type a list, or just say it. You check everything before it counts.")
 
     add_tab, pantry_tab = st.tabs(["＋ Add groceries", "🥕 Current pantry"])
 
@@ -1796,6 +1982,7 @@ def show_inventory():
                         "Extract grocery items",
                         key="extract_receipt",
                         use_container_width=True,
+                        type="primary",
                         disabled=not (st.session_state.groq_api_key.strip() or st.session_state.gemini_api_key.strip()),
                     ):
                         temp_path = None
@@ -2101,7 +2288,7 @@ def show_inventory():
                     st.rerun()
 
         with confirm_col:
-            if st.button("✓ Confirm Inventory", use_container_width=True, disabled=len(st.session_state.inventory) == 0):
+            if st.button("✓ Confirm Inventory", use_container_width=True, disabled=len(st.session_state.inventory) == 0, type="primary"):
                 st.session_state.confirmed = True
                 st.toast("Inventory confirmed. ChefNova will now use it for recipe feasibility.")
                 st.rerun()
@@ -2116,16 +2303,12 @@ QUICK_PICKS = ["⚡ Quick", "💪 High protein", "🌶️ Spicy", "🍲 Comfort 
 
 
 def show_get_recipe():
-    st.markdown('<div class="page-title">Get Recipe</div>', unsafe_allow_html=True)
-    st.markdown(
-        '<div class="page-subtitle">Describe the meal you want, then tell ChefNova which preferences are hard requirements and which should influence ranking.</div>',
-        unsafe_allow_html=True,
-    )
+    page_header("🍳 Get Recipe", "What are you craving?",
+                "Tell us the mood. Your diet, time and avoid list stay locked in as hard limits.")
 
     if not st.session_state.confirmed:
         st.warning("Your inventory is not confirmed. Confirm it first so ChefNova can accurately label recipes as Cook now / Almost ready.")
 
-    st.markdown('<div class="card">', unsafe_allow_html=True)
     st.markdown('<div class="section-title">What would you like to cook?</div>', unsafe_allow_html=True)
 
     st.session_state.request = st.text_area(
@@ -2195,7 +2378,7 @@ def show_get_recipe():
         )
 
     st.markdown("<br>", unsafe_allow_html=True)
-    if st.button("Rank My Recipes  →", use_container_width=True):
+    if st.button("Rank My Recipes  →", use_container_width=True, type="primary"):
         if not st.session_state.confirmed:
             st.warning("Confirm your inventory first so ChefNova knows what you actually have.")
         else:
@@ -2207,7 +2390,6 @@ def show_get_recipe():
             st.session_state.page = "Recommendations"
             st.rerun()
 
-    st.markdown("</div>", unsafe_allow_html=True)
 
     st.caption(
         "Ranking uses Groq first, with Gemini as fallback. Enter either key on the groceries tab, or set GROQ_API_KEY / GEMINI_API_KEY. "
@@ -2276,11 +2458,9 @@ def recipe_card(result, key):
 
 
 def show_recommendations():
-    st.markdown('<div class="page-title">Recommendations</div>', unsafe_allow_html=True)
-    st.markdown(
-        '<div class="page-subtitle">Groq proposes recipes from your confirmed pantry, with Gemini as fallback. Diet, time, and avoid ingredients then drop anything that breaks a hard filter. The percent on each card is pantry overlap.</div>',
-        unsafe_allow_html=True,
-    )
+    page_header("✨ Recommendations", "Picked for your kitchen",
+                "Fresh ideas from what you have. Anything that breaks your diet, time or avoid list never shows up, "
+                "and the percent on each card is how much of it is already in your pantry.")
 
     chips = [st.session_state.diet_pref, *(st.session_state.get("needs_pref") or []),
              st.session_state.max_time_pref, st.session_state.priority_pref]
@@ -2460,7 +2640,8 @@ def show_recipe_details():
     key = recipe_key(recipe.get("title"))
     saved_keys = {item.recipe_key for item in store.list_saved_recipes(profile)}
 
-    st.markdown(f'<div class="page-title">{_esc(recipe.get("title"))}</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="ph"><span class="ph-eyebrow">🍽 Recipe</span>'
+                f'<div class="page-title">{_esc(recipe.get("title"))}</div></div>', unsafe_allow_html=True)
     servings_text = f"serves {recipe['servings']:g}" if recipe.get("servings") else "servings not listed"
     st.markdown(
         f'<div class="page-subtitle">{_esc(_time_label(recipe))} · {_esc(servings_text)} · {_esc(_protein_label(recipe))} · '
@@ -2534,7 +2715,6 @@ def show_recipe_details():
             st.markdown("Steps were not returned.")
         for i, step in enumerate(steps, start=1):
             st.markdown(f"**{i}.** {_esc(step)}")
-        st.markdown("</div>", unsafe_allow_html=True)
 
     with right:
         st.markdown(
@@ -2856,7 +3036,8 @@ def show_cook_mode():
         return
     steps = recipe["instructions"]
     index = min(max(int(st.session_state.cook_step or 0), 0), len(steps) - 1)
-    st.markdown(f'<div class="page-title">{_esc(recipe.get("title"))}</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="ph"><span class="ph-eyebrow">👩‍🍳 Cooking mode</span>'
+                f'<div class="page-title">{_esc(recipe.get("title"))}</div></div>', unsafe_allow_html=True)
     photo = cached_dish_photo(recipe.get("title"), recipe.get("diet")) if dish_photos_enabled() else None
     if photo and index == 0:
         st.markdown(f'<div class="cook-photo"><img src="{_esc(photo["url"])}" alt="A similar dish: '
@@ -2904,11 +3085,8 @@ def show_cook_mode():
 # ---------- Shopping list ----------
 def show_shopping_list():
     profile = st.session_state.profile
-    st.markdown('<div class="page-title">Shopping List</div>', unsafe_allow_html=True)
-    st.markdown(
-        '<div class="page-subtitle">Add what recipes are missing, tick items as you shop, then move them into your pantry.</div>',
-        unsafe_allow_html=True,
-    )
+    page_header("🛒 Shopping List", "Grab these on your way home",
+                "Tick items off as you shop, then move them into your pantry in one tap.")
     with st.form("shopping_add", clear_on_submit=True):
         c1, c2, c3, c4 = st.columns([2, 1, 1, 1])
         name = c1.text_input("Item", placeholder="e.g. lemons")
@@ -2953,7 +3131,8 @@ def show_shopping_list():
 # ---------- Saved recipes and history ----------
 def show_saved_and_history():
     profile = st.session_state.profile
-    st.markdown('<div class="page-title">Saved & History</div>', unsafe_allow_html=True)
+    page_header("♡ Saved & History", "Your personal cookbook",
+                "The recipes you saved, the meals you cooked, and how you rated them.")
     saved_tab, history_tab, ratings_tab = st.tabs(["♡ Saved", "🍳 Cooked", "★ Ratings"])
     with saved_tab:
         saved = store.list_saved_recipes(profile)
@@ -3049,9 +3228,8 @@ def fetch_plan_ideas():
 
 def show_week_plan():
     profile = st.session_state.profile
-    st.markdown('<div class="page-title">Plan My Week</div>', unsafe_allow_html=True)
-    st.markdown('<div class="page-subtitle">A few dinners that use up what expires first, '
-                'with one shopping list for the rest.</div>', unsafe_allow_html=True)
+    page_header("🗓 Plan My Week", "Your week, deliciously planned",
+                "A few dinners that use up what expires first, with one shopping list for the rest.")
     if not st.session_state.confirmed:
         st.warning("Confirm your inventory first so the plan uses what you actually have.")
         if st.button("Go to My Inventory", key="plan_to_inventory"):
@@ -3144,7 +3322,8 @@ def show_week_plan():
 def show_account():
     profile = st.session_state.profile
     account = store.get_account(profile)
-    st.markdown('<div class="page-title">Account</div>', unsafe_allow_html=True)
+    page_header("⚙ Account", "Your kitchen, your rules",
+                "Your profile, password and data, and the packages you have checked.")
     if notice := st.session_state.pop("account_notice", None):
         st.info(notice)
 
@@ -3248,12 +3427,9 @@ def show_label_review():
     if not is_admin():
         st.warning("Only reviewers can open this page.")
         return
-    st.markdown('<div class="page-title">Label review</div>', unsafe_allow_html=True)
-    st.markdown(
-        '<div class="page-subtitle">Saved labels decide every recipe that uses a name. Start with user reports, '
-        'then the most-used names. A label you save here is never overwritten by the AI.</div>',
-        unsafe_allow_html=True,
-    )
+    page_header("🏷 Label review", "The label review desk",
+                "Saved labels decide every recipe that uses a name. Start with user reports, then the most-used "
+                "names. A label you save here is never overwritten by the AI.")
     reports = store.list_diet_reports("open")
     st.markdown(f"**Open reports ({len(reports)})**")
     for report in reports:
@@ -3296,15 +3472,11 @@ def show_label_review():
 
 # ---------- Evaluation plan ----------
 def show_evaluation_plan():
-    st.markdown('<div class="page-title">Evaluation Plan</div>', unsafe_allow_html=True)
-    st.markdown(
-        '<div class="page-subtitle">A concrete testing plan addresses the feedback asking us to define receipt sources, recipe sources, and measurable accuracy targets.</div>',
-        unsafe_allow_html=True,
-    )
+    page_header("◎ Evaluation Plan", "How we test ChefNova",
+                "Where our receipts and recipes come from, and the accuracy targets we measure against.")
 
     c1, c2 = st.columns(2, gap="large")
     with c1:
-        st.markdown('<div class="card">', unsafe_allow_html=True)
         st.markdown('<div class="section-title">Receipt test set</div>', unsafe_allow_html=True)
         st.markdown(
             """
@@ -3325,10 +3497,8 @@ def show_evaluation_plan():
             Start with **20–30 receipts** so the team can manually create ground-truth labels and calculate precision/recall.
             """
         )
-        st.markdown("</div>", unsafe_allow_html=True)
 
     with c2:
-        st.markdown('<div class="card">', unsafe_allow_html=True)
         st.markdown('<div class="section-title">Recipe source</div>', unsafe_allow_html=True)
         st.markdown(
             """
@@ -3337,10 +3507,8 @@ def show_evaluation_plan():
             A licensed recipe catalog can still replace free generation later. Until then, every shown recipe comes from an AI response that passed the JSON checks.
             """
         )
-        st.markdown("</div>", unsafe_allow_html=True)
 
     st.markdown("<br>", unsafe_allow_html=True)
-    st.markdown('<div class="card">', unsafe_allow_html=True)
     st.markdown('<div class="section-title">Target metrics</div>', unsafe_allow_html=True)
     metric_df = pd.DataFrame(
         [
@@ -3355,7 +3523,6 @@ def show_evaluation_plan():
         columns=["Metric", "Target", "Meaning"],
     )
     st.dataframe(metric_df, use_container_width=True, hide_index=True)
-    st.markdown("</div>", unsafe_allow_html=True)
 
 
 # ---------- Quick navigation (phones) ----------
