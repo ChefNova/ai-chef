@@ -1,0 +1,13 @@
+# Render Blueprint for the ChefNova web app (Dashboard > New > Blueprint > this repository).
+# The free plan sleeps after 15 minutes without traffic and wipes its disk, so accounts and
+# pantries need the hosted database below. API keys and Google sign-in are optional and can be
+# added later under the service's Environment tab (see deploy/README.md).
+services:
+  - type: web
+    name: chefnova
+    runtime: docker
+    plan: free
+    healthCheckPath: /_stcore/health
+    envVars:
+      - key: CHEFNOVA_DATABASE_URL  # Supabase session-pooler URI (app/INSTALL.md, step 5c)
+        sync: false

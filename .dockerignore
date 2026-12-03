@@ -1,0 +1,13 @@
+# Build context for the app image: only what the app needs at run time, so local secrets,
+# databases, and the evaluation data never reach an image.
+*
+!ChefNova_app_UI.py
+!app/
+!.streamlit/config.toml
+!deploy/start.sh
+!validation/extraction/inputs/r01_photo.jpg
+
+# Never ship local secrets or caches, even inside an allowed folder.
+app/.env
+**/__pycache__
+**/*.pyc
