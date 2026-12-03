@@ -8,7 +8,7 @@ IS 492 Generative AI & Human-AI Systems, University of Illinois Urbana-Champaign
 
 | | |
 |---|---|
-| **Live demo** | https://chefnova.streamlit.app/ |
+| **Live demo** | https://chefnova.onrender.com/ |
 | **Final report** | [docs/FINAL_REPORT.md](docs/FINAL_REPORT.md) |
 | **Evaluation data and protocol** | [docs/study_materials/track_b/](docs/study_materials/track_b/README.md) · [validation/extraction/](validation/extraction/README.md) |
 | **Figures** | [docs/figures/](docs/figures/) |

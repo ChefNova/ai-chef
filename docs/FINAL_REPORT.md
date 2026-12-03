@@ -2,7 +2,7 @@
 
 **Authors:** Chaitanya Nirantar · Ananya Jandhyala · Aditya Dilip · Prathamesh Mulay
 **Course:** IS 492 Generative AI & Human-AI Systems, University of Illinois Urbana-Champaign, Fall 2026 · Checkpoint 4 (Track B: algorithmic evaluation)
-**Repository:** https://github.com/ChefNova/ai-chef (MIT License) · **Live demo:** https://chefnova.streamlit.app/
+**Repository:** https://github.com/ChefNova/ai-chef (MIT License) · **Live demo:** https://chefnova.onrender.com/
 **Evaluated code:** each result file records the commit it ran on. Experiments 1–3 ran on `c035d73` plus the Checkpoint 4 changes later committed as `6b0e3f0`; Experiments 4–5 ran on the Checkpoint 4 branch.
 
 ## Abstract
@@ -44,7 +44,7 @@ Our corpus is the ten papers reviewed in Checkpoint 1 (`literature/BIBLIOGRAPHY.
 ### 3.1 Architecture
 
 ChefNova is a Python application (Figure 1):
-- **Interface:** a Streamlit UI deployed on Streamlit Community Cloud, plus an optional FastAPI service.
+- **Interface:** a Streamlit UI, deployed as a Docker container on Render, plus an optional FastAPI service.
 - **Persistence:** SQLite locally, Supabase Postgres when deployed, behind one `PantryStore` class, the only code that runs SQL. Four per-user `STRICT` tables (`users`, `pantry_items`, `user_preferences`, `dietary_restrictions`) use cascading deletes; a fifth, `ingredient_labels`, is shared by all users (Section 5.4). Migrations are versioned, with matching SQLite and Postgres steps (schema: `docs/figures/database-schema.svg`).
 - **Grocery entry:** receipts go through local OCR and local removal of personal lines, then Groq (Gemini as fallback) extracts items, each checked against its receipt line. Typed lists go to the model, and voice to Groq Whisper first. Every path ends in an editable review table.
 
@@ -73,7 +73,7 @@ Steps 3–5 make no model call, so they are free and deterministic: *AI proposes
 
 In CP3, typing a name, or adding `?profile=alice` to the URL, opened that person's pantry. CP4 adds:
 - **Accounts:** username and password (salted scrypt hash, unique email), or Google sign-in keyed by Google's stable subject ID.
-- **Hosted persistence:** the deployed app uses Supabase Postgres, because Streamlit Cloud wipes its disk on restart.
+- **Hosted persistence:** the deployed app uses Supabase Postgres, because the host wipes its disk on every restart.
 - **A new diet filter** (Section 5.4) and **receipt fixes** (Section 5.6), after the evaluation.
 
 The full suite has 276 tests (5 need a Postgres URL).

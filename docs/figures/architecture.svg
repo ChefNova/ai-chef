@@ -41,7 +41,7 @@
   <!-- Row 2: entry points -->
   <rect class="box" x="50" y="124" width="710" height="66" rx="10"/>
   <text x="405" y="151" text-anchor="middle"><tspan class="title">Streamlit UI</tspan><tspan class="file" dx="10">ChefNova_app_UI.py</tspan></text>
-  <text class="body" x="405" y="174" text-anchor="middle">Accounts, grocery review table, pantry confirmation, recipe cards. Deployed on Streamlit Community Cloud</text>
+  <text class="body" x="405" y="174" text-anchor="middle">Accounts, grocery review table, pantry confirmation, recipe cards. Deployed on Render as a Docker container</text>
 
   <rect class="box" x="860" y="124" width="250" height="66" rx="10"/>
   <text x="985" y="151" text-anchor="middle"><tspan class="title">FastAPI</tspan><tspan class="file" dx="8">app/api.py</tspan></text>

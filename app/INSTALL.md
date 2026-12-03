@@ -67,7 +67,7 @@ Without `.streamlit/secrets.toml` the Google button is hidden (with no message t
 Only Google's stable account id (`sub`) is stored, as the profile `google-<sub>`; the email is shown but never saved.
 
 1. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials), create an **OAuth client ID** of type *Web application*.
-2. Add the authorized redirect URIs `http://localhost:8501/oauth2callback` (local) and `https://chefnova.streamlit.app/oauth2callback` (deployed).
+2. Add the authorized redirect URIs `http://localhost:8501/oauth2callback` (local) and `https://chefnova.onrender.com/oauth2callback` (deployed).
 3. On the OAuth consent screen, leave the app in *Testing* and add each tester's Gmail address, or publish it.
 4. Copy the template and fill in the client id, client secret, and a random cookie secret:
 
@@ -83,7 +83,7 @@ Locally, accounts and pantries live in `data/chefnova.db` and persist. Streamlit
 
 1. Create a free project at [supabase.com](https://supabase.com). Save the database password.
 2. In the project, click **Connect** and copy the **Session pooler** URI. Streamlit Cloud only reaches IPv4 addresses, and Supabase's direct connection is IPv6, so use the pooler. Replace `[YOUR-PASSWORD]` with the database password.
-3. In Streamlit Cloud, open *App settings → Secrets* and add it as a root-level key, **above** the `[auth]` block:
+3. On Render, add it as the `CHEFNOVA_DATABASE_URL` environment variable (`render.yaml` asks for it; see `deploy/README.md`). On Streamlit Cloud, open *App settings → Secrets* and add it as a root-level key, **above** the `[auth]` block:
 
    ```toml
    CHEFNOVA_DATABASE_URL = "postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres"

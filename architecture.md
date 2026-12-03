@@ -11,7 +11,7 @@ Dashed boxes are AI calls (text goes to Groq or Gemini), shaded boxes are local 
 ## Component descriptions
 
 ### Streamlit UI · `ChefNova_app_UI.py`
-Entry point for the user. Manages session state (pantry items, dietary profile, preferences) and renders four main panels: receipt upload, pantry manager, dietary profile editor, and recipe cards. The UI reads and writes the pantry directly through `PantryStore` — it does not call the FastAPI server — because the app is deployed on Streamlit Community Cloud, which runs as a single process.
+Entry point for the user. Manages session state (pantry items, dietary profile, preferences) and renders four main panels: receipt upload, pantry manager, dietary profile editor, and recipe cards. The UI reads and writes the pantry directly through `PantryStore` — it does not call the FastAPI server — because the deployed app runs as a single process (one Docker container on Render).
 
 ### `receipt_extractor.py`
 Runs Tesseract OCR locally and filters receipt text before asking Groq or Gemini to extract grocery items. ChefNova checks that the extracted names have support in the filtered receipt before showing a draft for review.
@@ -106,4 +106,4 @@ Ranked recipe cards (UI)
 
 ## Deployment
 
-The app runs locally or on Streamlit Community Cloud. Locally no external database is required: SQLite runs in-process. Streamlit Cloud's disk is wiped on restart, so the deployed app sets `CHEFNOVA_DATABASE_URL` to a Supabase Postgres database (see `app/INSTALL.md`, step 5c). For external clients, start the FastAPI server separately alongside the Streamlit app.
+The app runs locally, or in the Docker container defined by `Dockerfile`. The live demo at https://chefnova.onrender.com/ runs that container on Render's free plan (`render.yaml`; other hosts in `deploy/README.md`). Locally no external database is required: SQLite runs in-process. The host's disk is wiped on every restart, so the deployed app sets `CHEFNOVA_DATABASE_URL` to a Supabase Postgres database (see `app/INSTALL.md`, step 5c). For external clients, start the FastAPI server separately alongside the Streamlit app.
