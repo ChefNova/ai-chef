@@ -1,0 +1,110 @@
+{
+  "participants": [
+    "P1",
+    "P2",
+    "P3"
+  ],
+  "tasks": {
+    "Add groceries from a receipt and correct extracted items": {
+      "success": {},
+      "seconds": {},
+      "ease": {
+        "P1": 5,
+        "P2": 4,
+        "P3": 5
+      },
+      "errors": {},
+      "success_rate": null,
+      "median_seconds": null,
+      "median_ease": 5
+    },
+    "Review and confirm pantry quantities": {
+      "success": {},
+      "seconds": {},
+      "ease": {
+        "P1": 6,
+        "P2": 5,
+        "P3": 6
+      },
+      "errors": {},
+      "success_rate": null,
+      "median_seconds": null,
+      "median_ease": 6
+    },
+    "Set dietary preferences and get recipe recommendations": {
+      "success": {},
+      "seconds": {},
+      "ease": {
+        "P1": 6,
+        "P2": 6,
+        "P3": 6
+      },
+      "errors": {},
+      "success_rate": null,
+      "median_seconds": null,
+      "median_ease": 6
+    }
+  },
+  "people": {
+    "P1": {
+      "sus": 72.5,
+      "umux_lite": 75.0,
+      "umux_lite_sus_equivalent": 71.65,
+      "trust1": 3,
+      "trust2": 4,
+      "trust3": 5,
+      "satisfaction": 4,
+      "reuse": 4
+    },
+    "P2": {
+      "sus": 60.0,
+      "umux_lite": 66.66666666666666,
+      "umux_lite_sus_equivalent": 66.23333333333332,
+      "trust1": 3,
+      "trust2": 3,
+      "trust3": 5,
+      "satisfaction": 4,
+      "reuse": 3
+    },
+    "P3": {
+      "sus": 77.5,
+      "umux_lite": 83.33333333333334,
+      "umux_lite_sus_equivalent": 77.06666666666666,
+      "trust1": 4,
+      "trust2": 4,
+      "trust3": 5,
+      "satisfaction": 4,
+      "reuse": 4
+    }
+  },
+  "themes": [
+    {
+      "theme": "Exact quantities are the main burden of keeping the pantry",
+      "participants": "P1;P2;P3",
+      "codes": "friction-effort;friction-understand;mental-model",
+      "quote": "I might know I have some rice left without knowing its exact weight.",
+      "n": 3
+    },
+    {
+      "theme": "Confirming the pantry is valued but should be quick and only about what changed",
+      "participants": "P1;P2;P3",
+      "codes": "useful;friction-effort;suggestion",
+      "quote": "A quick 'Nothing has changed' option would help.",
+      "n": 3
+    },
+    {
+      "theme": "The diet label is a first check; hidden animal ingredients need explaining",
+      "participants": "P1;P2;P3",
+      "codes": "trust-;suggestion",
+      "quote": "I'd trust it more if it explained the label and flagged uncertain ingredients, like broth or sauces.",
+      "n": 3
+    },
+    {
+      "theme": "The value is ideas from what I already have with few extra purchases",
+      "participants": "P1;P2;P3",
+      "codes": "useful;mental-model",
+      "quote": "Seeing what I can cook now and what needs extra groceries would help.",
+      "n": 3
+    }
+  ]
+}

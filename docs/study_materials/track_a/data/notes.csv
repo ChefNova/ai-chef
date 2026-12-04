@@ -1,0 +1,21 @@
+participant,task,observation,codes
+P1,interview,"Most useful: meal ideas from what I already have; seeing what I can cook now vs. what needs extra groceries",useful
+P1,interview,"Unsure how 'one bag of spinach' on a receipt translates to a pantry amount",friction-understand;friction-effort
+P1,interview,"Entering an API key would be unfamiliar",friction-understand
+P1,interview,"Confirming is helpful (last week's purchase may be gone) but a long list each time would be a chore; wants a 'Nothing has changed' option",useful;friction-effort;suggestion
+P1,interview,"Vegetarian label is a useful first check; would still read ingredients; wants label explained and uncertain items (broth, sauces) flagged",trust-;suggestion
+P1,interview,"Checks fridge and time, falls back on familiar dishes; ChefNova fits if it is quicker than searching",mental-model;useful
+P1,interview,"After cooking, wants to approve which ingredients to subtract rather than edit each quantity",friction-effort;suggestion
+P2,interview,"Most useful: recipes that need only a few extra ingredients, bought on the way home",useful
+P2,interview,"Correcting the receipt felt like extra work; would not know package sizes after putting groceries away",friction-effort
+P2,interview,"Would not know where to get an API key",friction-understand
+P2,interview,"Confirming is useful after days away, repetitive if asking again five minutes later",useful;friction-effort
+P2,interview,"Somewhat believes vegetarian label; would check stock and sauces; one conflicting ingredient would make them doubt all recommendations",trust-
+P2,interview,"Picks quick familiar dishes; would try new ones if instructions are clear and times realistic",mental-model
+P2,interview,"Wants to type a few ingredients and get a suggestion first, building the pantry gradually",suggestion;friction-effort
+P3,interview,"Most useful: ideas combining half-used vegetables",useful
+P3,interview,"Keeping quantities accurate is hardest; cooks without measuring (knows there is some rice, not its weight)",friction-effort;mental-model
+P3,interview,"Would rather correct the pantry than get a recipe using something finished; wants to change only items that need updating",useful;suggestion
+P3,interview,"Reasonable confidence in vegetarian label but still reads ingredients; wants explanation for gelatin, animal stock, rennet cheese",trust-;suggestion
+P3,interview,"Starts from what needs using soon, then time and mood; ChefNova fits when short of ideas",mental-model;useful
+P3,interview,"Wants to mark ingredients 'use soon' and have recipes prioritise them",suggestion
