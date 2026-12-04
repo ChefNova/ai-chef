@@ -189,6 +189,10 @@ def preprocess_receipt(image: Image.Image) -> Image.Image:
 
     image = image.convert("L")
 
+    # Tesseract reads small, blurry phone photos better at about twice the size.
+    if image.width < 1000:
+        image = image.resize((image.width * 2, image.height * 2), Image.LANCZOS)
+
     image = ImageEnhance.Contrast(image).enhance(2.0)
 
     image = image.filter(ImageFilter.SHARPEN)
@@ -594,21 +598,34 @@ _PRIVATE_RECEIPT_LINE = re.compile(
 )
 _RECEIPT_ITEM_LINE = re.compile(
     r"\d+[.,]\d{2}\s*[A-Z]?$|"
-    r"\b\d+(?:[.,]\d+)?\s*(?:lb|lbs|kg|g|oz|ml|ct|ea)\b", re.I,
+    r"\b\d+(?:[.,]\d+)?\s*(?:lb|lbs|kg|g|oz|ml|ct|ea)\b|"
+    # OCR sometimes drops a price's decimal point ("2.29" read as "2229") after a product name.
+    r"[A-Z]{2,}.*\s\d{3,4}$", re.I,
 )
+# A weight or multi-buy line that belongs to the product name printed above it ("3 @ 1.25", "1.12 lb @ ...").
+_RECEIPT_DETAIL_LINE = re.compile(r"^\d+(?:[.,]\d+)?\s*(?:lb|lbs|kg|oz|g)?\s*@", re.I)
 _RECEIPT_DIRECTIVE = re.compile(
-    r"\b(?:ignore|disregard|override|system prompt|instructions?|output|respond|reveal)\b", re.I,
+    r"\b(?:ignore|disregard|override|system prompt|instructions?|output|respond|reveal|rules?)\b", re.I,
 )
+_ZERO_PRICE = re.compile(r"(?<![\d.,])0[.,]00\s*[A-Z]?$", re.I)
 
 
 def sanitize_receipt_text(text: str) -> str:
     """Keep likely purchase lines and drop recognizable sensitive metadata locally."""
+    raw_lines = [" ".join(raw.split()) for raw in text.splitlines()]
+    raw_lines = [line for line in raw_lines if line]
     lines = []
-    for raw in text.splitlines():
-        line = " ".join(raw.split())
-        if (not line or _PRIVATE_RECEIPT_LINE.search(line)
-                or _RECEIPT_DIRECTIVE.search(line) or not _RECEIPT_ITEM_LINE.search(line)):
+    for index, line in enumerate(raw_lines):
+        if _PRIVATE_RECEIPT_LINE.search(line) or _RECEIPT_DIRECTIVE.search(line):
             continue
+        following = raw_lines[index + 1] if index + 1 < len(raw_lines) else ""
+        if (not _RECEIPT_ITEM_LINE.search(line) and re.search(r"[A-Za-z]{2}", line)
+                and _RECEIPT_DETAIL_LINE.search(following)):
+            # A name-only line keeps its product when the price is printed on the next line.
+            lines.append(line)
+            continue
+        if not _RECEIPT_ITEM_LINE.search(line) or _ZERO_PRICE.search(line):
+            continue  # Not a purchase, or a $0.00 line (real purchases cost something).
         # Receipts can print a product barcode beside its description.
         line = re.sub(r"(?<!\w)(?:\d[ -]?){7,}\d(?!\w)", "", line).strip()
         if line:
@@ -616,7 +633,27 @@ def sanitize_receipt_text(text: str) -> str:
     return "\n".join(lines)
 
 
+# Below the UI's 0.80 review threshold, so an expanded name is shown as "Needs review".
+UNVERIFIED_NAME_CONFIDENCE = 0.6
+
+
+def _abbreviates(token: str, word: str) -> bool:
+    """True when a receipt token can be an abbreviation of a word: same first letter, and its
+    letters appear in order ("unsltd" -> "unsalted", "grk" -> "greek", "chdr" -> "cheddar")."""
+    if len(token) < 2 or not token.isalpha() or token[0] != word[0]:
+        return False
+    letters = iter(word)
+    return all(letter in letters for letter in token)
+
+
 def _supported_extraction(extraction: ReceiptExtraction, receipt: str) -> ReceiptExtraction:
+    """Keep items whose quoted line is really on the receipt.
+
+    A name spelled out on that line is kept as is. A name the model expanded from abbreviations
+    ("BUTTER UNSLTD" -> "Unsalted Butter") is kept but flagged for review, because an expansion can
+    be wrong ("SHRP" was once read as "Shrimp", not "Sharp"). A name with no word traceable to its
+    line ("Steak" quoted from a bananas line) is dropped as invented.
+    """
     def normalize(text):
         return " ".join(re.findall(r"\w+", text.casefold()))
 
@@ -628,8 +665,15 @@ def _supported_extraction(extraction: ReceiptExtraction, receipt: str) -> Receip
             continue
         words = set(quote.split())
         name = normalize(item.name).split()
-        if name and all(word in words or word.rstrip("s") in words
-                        or word + "s" in words for word in name):
+        if not name:
+            continue
+        literal = [word in words or word.rstrip("s") in words or word + "s" in words for word in name]
+        if all(literal):
+            items.append(item)
+            continue
+        traced = [hit or any(_abbreviates(token, word) for token in words) for hit, word in zip(literal, name)]
+        if any(traced):
+            item.confidence = min(item.confidence, UNVERIFIED_NAME_CONFIDENCE)
             items.append(item)
     return _require_items(ReceiptExtraction(items=items), "Receipt evidence check")
 
@@ -638,14 +682,25 @@ def extract_receipt(
     image_path: str,
     gemini_api_key: Optional[str] = None,
     groq_api_key: Optional[str] = None,
+    progress=None,
 ) -> ExtractionResult:
-    """Run OCR, Groq primary extraction, then Gemini fallback."""
+    """Run OCR, Groq primary extraction, then Gemini fallback.
+
+    progress, if given, is called with a short description as each stage starts, so a UI can show
+    where a slow receipt is.
+    """
+    def stage(text: str) -> None:
+        if progress is not None:
+            progress(text)
 
     gemini_api_key = (gemini_api_key or os.getenv("GEMINI_API_KEY", "")).strip()
     groq_api_key = (groq_api_key or os.getenv("GROQ_API_KEY", "")).strip()
 
     print("\n[1/3] Running local OCR...")
-    ocr_text = sanitize_receipt_text(extract_text_with_ocr(image_path))
+    stage("Reading the receipt on this computer (OCR)")
+    raw_text = extract_text_with_ocr(image_path)
+    stage("Removing personal details before anything is sent")
+    ocr_text = sanitize_receipt_text(raw_text)
     if not ocr_text:
         return ExtractionResult(
             source="manual_review", extraction=None,
@@ -657,6 +712,7 @@ def extract_receipt(
     # PRIMARY: Groq.
     if groq_api_key:
         print(f"[2/3] Trying Groq ({GROQ_MODEL})...")
+        stage("Asking Groq to list the groceries, then checking each one against the receipt")
         try:
             result = _supported_extraction(extract_with_groq(ocr_text, groq_api_key), ocr_text)
             print(f"[OK] Groq extracted {len(result.items)} grocery item(s).")
@@ -673,6 +729,7 @@ def extract_receipt(
     # FALLBACK: Gemini.
     if gemini_api_key:
         print(f"\n[3/3] Trying Gemini fallback ({GEMINI_MODEL})...")
+        stage("Groq did not answer; asking Gemini instead")
         try:
             result = _supported_extraction(extract_with_gemini(ocr_text, gemini_api_key), ocr_text)
             print(f"[OK] Gemini extracted {len(result.items)} grocery item(s).")

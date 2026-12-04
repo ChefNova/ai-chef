@@ -1,113 +1,164 @@
-## Chef Nova
-Your AI companion for smarter meals tailored to your pantry, preferences, and diet.
+# ChefNova
 
-ChefNova is a proposed conversational cooking assistant for people who need help deciding what to cook with available ingredients. Users upload grocery receipts, review the extracted items and quantities, and save them to an inventory database. Before every recipe recommendation, they confirm or edit their current inventory in a table. ChefNova then uses the confirmed groceries and cooking preferences to suggest meals.
+A pantry-aware cooking assistant that keeps hard dietary limits. You confirm what is in your kitchen, an LLM proposes recipes, and local code checks every recipe against your diet, time limit, and avoided ingredients before you see it.
 
-This repository contains an existing recipe-assistant prototype. Checkpoint 1 defines the problem, reviews prior work, and proposes the behavior and evaluation that the team will develop further. Proposed capabilities below are design goals, not validated results.
+*AI proposes. Code checks. You confirm.*
 
-## Team Members & Roles
+IS 492 Generative AI & Human-AI Systems, University of Illinois Urbana-Champaign, Fall 2026. Checkpoint 4 final submission, Track B (algorithmic evaluation).
 
-| Member | Responsibility | Contact |
-| --- | --- | --- |
-| Chaitanya Nirantar | Problem framing, target users, core tasks, and presentation slides 1–3 | [cn32@illinois.edu] |
-| Ananya Jandhyala | Literature synthesis, bibliography, and competitive analysis | [ananya22@illinois.edu] |
-|  Aditya Dilip | Technical approach, Checkpoint 2 validation, and risk analysis | [adityad6@illinois.edu] |
-| Prathamesh Mulay | Repository organization, project tracking, roadmap, and final submission | [pmulay2@illinois.edu] |
+| | |
+|---|---|
+| **Live demo** | https://chefnova.onrender.com/ |
+| **Final report** | [docs/FINAL_REPORT.md](docs/FINAL_REPORT.md) |
+| **Evaluation data and protocol** | [docs/study_materials/track_b/](docs/study_materials/track_b/README.md) · [validation/extraction/](validation/extraction/README.md) |
+| **Figures** | [docs/figures/](docs/figures/) |
+| **Architecture** | [architecture.md](architecture.md) · [docs/figures/architecture.svg](docs/figures/architecture.svg) |
+| **Safety and privacy** | [docs/safety_privacy.md](docs/safety_privacy.md) |
 
-Each member will review at least two distinct academic papers, write an individual reflection, and contribute through commits, issues, and pull requests.
+## Team
 
-## Problem Statement & Motivation
-
-Choosing a meal involves more than finding a recipe. A person must work out whether they have the ingredients, whether the meal matches their preferences, and whether the instructions fit their time, equipment, and cooking experience. For a student or beginner cook, checking these conditions across several recipes can make a simple dinner decision feel complicated.
-
-Consider a student with rice, chickpeas, and spinach who wants a vegetarian dinner in about 20 minutes. Finding a recipe is only the beginning: they still need to identify missing ingredients, decide which substitutions are reasonable, and understand the cooking steps. ChefNova focuses on this gap between discovering a recipe and choosing a meal that feels practical to prepare.
-
-People frequently know what groceries they purchased but not what meals are realistically feasible from what remains. Existing recipe search assumes users already know their available ingredients, while generic AI assistants can generate plausible recipes without reliably grounding quantities in actual inventory. ChefNova investigates whether combining receipt-derived inventory with mandatory user confirmation can reduce this gap.
-
-Our working hypothesis is that an assistant grounded in a user's stated ingredients and constraints can reduce the effort of choosing a meal. We will investigate this hypothesis through literature review and prototype evaluation; we do not yet claim reductions in food waste, spending, or preparation time.
-
-The project is timely because conversational AI offers an interaction model in which users can state several constraints together and revise them in follow-up messages. The research question is whether this flexibility can produce useful, understandable suggestions while preserving the user's constraints.
-
-## Target Users & Core Tasks
-
-These are initial design personas to validate, not findings from completed user research.
-
-| Target user | Situation | Need |
-| --- | --- | --- |
-| College student cooking at home | Has a small pantry, a busy schedule, and limited cooking equipment | Find a feasible meal without comparing many recipes manually |
-| Beginner home cook | Has ingredients but is unsure how to combine them or adapt instructions | Receive clear steps and understandable substitutions |
-| Home cook with dietary preferences | Wants suggestions that consistently reflect stated preferences | Refine a meal without repeatedly restating constraints |
-
-### 1. Build an inventory from grocery receipts
-
-The user uploads a grocery receipt image. ChefNova extracts grocery names, quantities, and units into an editable table. The user corrects uncertain entries before adding them to a persistent inventory database. Prices are not quantities, and unknown package sizes require clarification.
-
-**Desired outcome:** The user has a saved inventory with reviewed item names, quantities, and units.
-
-### 2. Confirm or correct quantities before recommendations
-
-Whenever the user requests a recipe, ChefNova displays the stored inventory. The user confirms quantities or edits items that have been consumed, added, or discarded. Recipe recommendations begin only after confirmation.
-
-**Desired outcome:** Recommendations use current, user-confirmed quantities instead of assuming purchased groceries are still available.
-
-### 3. Get recipes from the confirmed inventory
-
-ChefNova recommends meals using confirmed ingredients and quantities along with dietary preferences. Recommendations should explain preparation steps and identify additional ingredients or quantities needed. Quantity feasibility is an evaluation target, not a guarantee from generated text.
-
-**Desired outcome:** The user understands the next cooking action and can identify any remaining uncertainty.
-
-### Initial definition of success
-
-Evaluation should examine receipt extraction accuracy, quantity/unit errors, the effort of correcting inventory, whether confirmation occurs before every recommendation, whether users can select a meal, whether suggestions preserve explicit constraints, whether missing ingredients are visible, and whether instructions are understandable. Completion time, constraint violations, and user feedback are candidate measures; We will define the test cases and acceptance thresholds for Checkpoint 2.
-
-## Competitive Landscape
-
-Existing recipe and meal-planning platforms address important parts of ChefNova's problem, but they emphasize different stages of the cooking decision process. **SuperCook** focuses primarily on ingredient-based recipe discovery, allowing users to identify ingredients they already have and retrieve recipes that can use them. This is useful for pantry-based search, but its core workflow is centered on ingredient matching rather than maintaining a receipt-derived quantity inventory that is explicitly reconfirmed before each recommendation.
-
-**Eat This Much** provides personalized meal planning based on dietary preferences, calorie and macronutrient targets, schedule, and other constraints. It also includes a virtual pantry and can prioritize foods a user already owns. This makes it particularly strong for nutrition-aware meal planning, although its documented workflow emphasizes automated meal-plan generation rather than ChefNova's interaction of extracting purchased groceries from receipts and requiring users to verify what remains before generating a recipe.
-
-**Samsung Food** is the closest broad commercial comparison because it supports recipe recommendations based on available food items as well as dietary preferences, allergies, nutrition goals, and AI-assisted recipe personalization. These capabilities demonstrate that ingredient-aware and personalized recipe recommendation are already established product features.
-
-ChefNova therefore does not claim that personalized or ingredient-based recommendation is itself novel. Instead, the project investigates a more specific interaction: converting unstructured grocery receipts into an editable inventory, requiring users to confirm current quantities before recommendations, preserving explicit constraints across conversation turns, and clearly exposing missing ingredients or uncertainty. This design is motivated by prior research showing the importance of constraint-aware recommendation, retrieval-grounded generation, and careful evaluation of LLM-based ranking and explanation.
-
-
-## Initial Concept & Value Proposition
-
-ChefNova brings receipt-based grocery entry, a persistent quantity inventory, mandatory inventory review, and recipe recommendations into one interaction. A receipt records a purchase, not what remains today; the confirmation step keeps users in control of that distinction. Its intended value is helping a user move from “What can I cook?” to a practical meal choice with understandable instructions.
-
-GenAI's proposed role is to extract and normalize grocery receipt entries, interpret informal requests, and explain meal suggestions. Structured database operations handle quantities and persistence, while users resolve uncertain extraction results. We will specify which operations require generation, which use retrieved recipe data, and which need explicit validation. The prototype's dietary filtering is not evidence of verified allergy safety, and generated nutrition values must not be presented as measured facts.
-
-## Milestones Roadmap
-Proposed Roadmap:
-
-| Checkpoint | Planned outcome |
+| Member | Contact |
 | --- | --- |
-| 1 | Problem definition, 8+ academic papers, individual reflections, 500–800-word proposal, GitHub board, and kickoff presentation |
-| 2 | Validate core prompt or agent logic using representative meal requests and constraint-conflict cases |
-| 3 | Proposed: refine the integrated prototype using evaluation findings |
-| 4 | Proposed: deliver the final demonstration and evaluation summary |
+| Chaitanya Nirantar | cn32@illinois.edu |
+| Ananya Jandhyala | ananya22@illinois.edu |
+| Aditya Dilip | adityad6@illinois.edu |
+| Prathamesh Mulay | pmulay2@illinois.edu |
 
-## Grocery Workflow
+## What ChefNova does
 
-Upload receipt → Review extracted groceries → Save quantities → Request a recipe → Confirm/edit inventory → Recommend recipes.
+1. **Add groceries** from a receipt photo, a typed list, or voice. Receipt OCR runs locally and personal lines (address, phone, card, loyalty number) are removed before any text reaches a model. Every path ends in an editable review table, and uncertain items are marked "Needs review".
+2. **Confirm the pantry.** No recipe is generated until you confirm your pantry in the current session. Any pantry change clears the confirmation.
+3. **Generate.** The confirmed pantry and your limits go to Groq GPT-OSS 120B as JSON, with Gemini 3.5 Flash-Lite as fallback.
+4. **Check.** A schema check rejects malformed answers. A local filter then removes any recipe that breaks your diet, time limit, or avoid list. The diet and peanut checks use an AI label saved for each ingredient name; the decision itself is code. Disputed ingredients such as Parmesan are shown with a warning.
+5. **Rank.** Python orders the surviving recipes by pantry overlap or your priority and shows the top three, labeled *Cook now*, *Almost ready*, or *Needs shopping*.
 
-The prototype accepts PNG/JPG receipt images and stores reviewed groceries in a local SQLite database, so the pantry and preferences are still there in the next session. Receipts are not deduplicated, so scanning one twice adds its quantities twice. Matching names and units are added together; different units remain separate. Receipt images are sent to Gemini and are not persisted locally. User names identify local profiles, but are not authentication. Automatic consumption tracking is outside the initial scope.
+Accounts use a username and password (salted scrypt hash) or Google sign-in, and each account keeps its own pantry and preferences. The deployed app stores them in Supabase Postgres; locally they live in SQLite.
 
-## Saved pantry and storage API
+**Everyday use:**
+- **First run.** A short onboarding sets your diet, other needs and allergens, and your staples.
+- **Pantry upkeep:**
+  - *I cooked this* takes the recipe's amounts out of the pantry, converting units.
+  - Expiry dates are estimated and editable, and food about to expire is used first.
+  - Receipts already added are recognized.
+  - "I ran out of butter" goes to the shopping list, not the pantry.
+- **Recipes:**
+  - Save recipes and see what you cooked.
+  - Rate recipes; loved ones rank first and disliked ones last.
+  - Scale servings, with the pantry check updated.
+  - Send missing ingredients to the shopping list.
+  - Cook step by step with timers.
+- **More dietary needs:** halal, kosher, gluten-free, dairy-free and low-sodium. Each is checked against saved per-ingredient labels.
+  - New names are labeled twice, and any disagreement is marked "disputed".
+  - A disputed ingredient warns until you mark that you checked your brand.
+  - **Check the package you buy:** photograph or type its ingredient list. Code scans it for words that settle each question on their own, such as "animal rennet", "gelatine", or "may contain peanuts". The AI reads the rest and must quote the label; a "yes" whose quote is not on the label becomes "disputed". You see the words behind each answer, and the result applies to your account only.
+  - Users can report a recipe that broke their diet; reviewers fix the label on a Label review page.
+- **What meals cost:** prices are read from each receipt line and can be typed or corrected in the pantry. Each recipe shows what its pantry ingredients cost at the prices you paid, and lists what it could not price. Cooked meals keep their cost, and the history shows the week's total.
+- **On a phone:** a navigation bar appears at the top on narrow screens, with larger buttons and tighter spacing; the desktop layout is unchanged.
+- **Less typing:** one-tap quick picks on Get Recipe, and a sample receipt to try the receipt and OCR flow without your own.
+- **Cooking mode:** a step tracker, the step's action as an icon, the ingredients that step uses, an "Up next" preview, and timers found in the step text.
+- **Dish photos:** recipe cards, the recipe page and cooking mode show a real photo of a similar dish from TheMealDB or Wikimedia Commons, labelled "Similar dish" with its credit. A photo appears only when the dish's name sits inside the recipe's title, and a vegetarian or vegan recipe never shows a photo of a dish with meat in it. Only the recipe title is sent; set `CHEFNOVA_DISH_PHOTOS=0` to turn lookups off.
+- **Plan my week:** pick 2–5 dinners. Each night takes the recipe that uses the most food about to expire, counting only what the nights before it leave in the pantry. You get one shopping list for the plan, and the plan names any expiring food it could not use.
+- **Your account:**
+  - Email verification and password reset by emailed code.
+  - Sign-in lockout after repeated failures.
+  - Password change, data export as JSON, and account deletion.
 
-Pantries, preferences, dietary restrictions, and cuisine choices are saved per profile. Confirmation is not saved, so each new session confirms the pantry again before ranking. Design, API routes, and known limits are in [architecture.md](architecture.md).
+How these screens compare with other recipe apps is in [docs/ui_benchmark.md](docs/ui_benchmark.md). Setup for email, reviewers and the demo pantry is in [app/INSTALL.md](app/INSTALL.md#5d--email-reviewers-and-the-demo-pantry-optional).
 
-```bash
-pip install -r app/requirements.txt
-streamlit run ChefNova_app_UI.py      # The app. The database is created on first run.
-uvicorn app.api:app --reload          # Optional REST API, with docs at http://127.0.0.1:8000/docs
-PYTHONPATH=. python3 -m pytest tests -q
+> **Not an allergy checker.** The dietary filters are preference filters. Nothing in this project establishes allergy safety, and the app says so above every set of recommendations.
+
+## Evaluation results
+
+Five experiments, all described in [Sections 4–5 of the report](docs/FINAL_REPORT.md#4-evaluation-design). Experiments 1–3 measure the original system; Experiments 4–5 re-measure after the fixes those results led to.
+
+| Question | Finding |
+|---|---|
+| **RQ1.** Does the original regex filter catch forbidden ingredients? (166 held-out labeled ingredients) | Recall 0.47 vegetarian, 0.55 vegan, 0.64 peanut. Misses unlisted meat (prosciutto, veal) and hidden animal products (lard, dashi); hides vegan look-alikes such as coconut milk. |
+| **RQ2.** Does an LLM classifier do better? | GPT-OSS 120B and Gemini Flash-Lite both reach recall 1.00, precision 0.98–1.00, for under $0.02 for all 166 items. |
+| **RQ3.** End to end, does any recipe break a limit? (12 scenarios × 3 repeats × 4 configurations, 6 adversarial) | 0 of 222 returned recipes broke a diet or avoid limit. The production configuration showed a recipe for 83% of requests; Gemini for 50% (p = 0.005). |
+| **RQ4.** Do saved AI labels fix the filter? | Recall 0.95 / 0.98 / 1.00 with precision 1.00. But a label belongs to a name: "Parmesan cheese" warns while plain "parmesan" passes, and one wrong saved label ("cheese" as non-vegetarian) hid 20 safe recipes. |
+| **RQ5.** How well do receipts, typed lists, and voice become pantry items? | Receipt recall rose from 40% to 96% (clean) and 33% to 81% (phone photo) after fixing two local checks. Typed lists 97%, voice 100%. No personal data reached a provider. |
+
+## Repository layout
+
+```
+ChefNova_app_UI.py          Streamlit app (entry point)
+app/                        Application code
+  recipe_recommendations.py   prompt, parsing, hard filters, ranking
+  ingredient_labels.py        saved per-ingredient AI labels for the diet filter
+  receipt_extractor.py        OCR, personal-data removal, grocery extraction
+  storage.py                  PantryStore: SQLite or Postgres, versioned migrations
+  api.py                      optional FastAPI service
+  INSTALL.md                  full setup guide (Tesseract, Google sign-in, Supabase)
+docs/
+  FINAL_REPORT.md             final report
+  study_materials/            index of every dataset, protocol, and result file
+    track_b/                    benchmark dataset, protocol, raw results, manual review
+    track_b/annotation/         blind sheet and guide for a second annotator
+  figures/                    report figures: charts, architecture and schema diagrams
+tests/                      pytest suite (389 tests)
+validation/
+  track_b/                    Experiments 1–4 (benchmark, saved labels, charts, agreement)
+  extraction/                 Experiment 5 (synthetic receipts, typed lists, voice)
+  recommendations/            Checkpoint 3 recommendation evaluation
+literature/                 Checkpoint 1 bibliography
+proposal/, reflections/     Checkpoint 1 proposal and individual reflections
 ```
 
-Receipt uploads also need the native Tesseract OCR engine; `pytesseract` is only its Python wrapper. On Windows install it with `winget install --id UB-Mannheim.TesseractOCR --exact --source winget`. ChefNova detects standard Windows installation folders even if PATH has not refreshed. For a custom location, set `TESSERACT_CMD` in `app/.env` to the executable's full path. See the [Tesseract installation guide](https://tesseract-ocr.github.io/tessdoc/Installation.html) for other operating systems.
+## Run it locally
 
-## Recipe recommendations
+Requires Python 3.11+ and, for receipt uploads, the [Tesseract OCR](https://tesseract-ocr.github.io/tessdoc/Installation.html) engine.
 
-The [recommendation evaluation report](validation/recommendations/REPORT.md) includes reproducible accuracy checks, known failures, model selection, local latency measurements, and sourced cost estimates. Run `python -m validation.recommendations.evaluate --live` to record results; live providers are skipped unless their API keys are available in the environment or `app/.env`.
+```bash
+git clone https://github.com/ChefNova/ai-chef.git
+cd ai-chef
+python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r app/requirements.txt
+streamlit run ChefNova_app_UI.py                        # http://localhost:8501
+```
 
-Confirmed pantry items and dietary preferences are sent to Groq first, with Gemini Flash-Lite as fallback if Groq fails or returns invalid output. Diet, time, and avoid constraints are hard filters, and Cook now, Almost ready, and Needs shopping come from ingredient overlap. Model choice, latency, and cost are in [app/RECIPE_RECOMMENDATIONS.md](app/RECIPE_RECOMMENDATIONS.md). Candidate generation uses Groq and Gemini keys from My Inventory or `GROQ_API_KEY` and `GEMINI_API_KEY`. Python ranks the candidates locally. Either provider works on its own. No key is stored in this repository.
+Enter your own Groq and/or Gemini API key in the key card on **Home**; either provider works on its own. Keys can instead go in `app/.env` as `GROQ_API_KEY` and `GEMINI_API_KEY` (see [app/.env.example](app/.env.example)), or in the host's environment when deployed; then nobody has to type a key, the app shows it as a shared key, and it never reaches the browser. A key typed in the app is used instead and stays in that browser session. No key is stored in this repository. Without `CHEFNOVA_DATABASE_URL`, data is saved to a local SQLite file. Google sign-in, Supabase, and troubleshooting are covered in [app/INSTALL.md](app/INSTALL.md).
+
+Run the tests (10 are skipped unless a Postgres test URL is set):
+
+```bash
+python -m pytest tests -q        # plain `pytest` also works (pytest.ini)
+```
+
+## Reproduce the evaluation
+
+```bash
+pip install -r app/requirements.txt -r validation/requirements.txt
+
+# Offline, no key needed: recompute the reported numbers and figures from the saved results.
+python -m validation.track_b.benchmark                 # Experiment 1
+python -m validation.track_b.benchmark --resummarize   # Experiment 3 summaries, Fisher tests, scenario win rates
+python -m validation.track_b.saved_labels --replay     # Experiment 4 replay, from the saved labels
+python -m validation.track_b.charts                    # figures in docs/figures/
+
+# The rest call live models: put GROQ_API_KEY / GEMINI_API_KEY in app/.env first.
+python -m validation.track_b.benchmark --live --repeats 3 --pause 3            # Experiment 2 + Experiment 3 load run
+python -m validation.track_b.benchmark --live --providers groq --skip-classifier \
+  --pause 30 --exp3-output exp3_generation_groq_paced.json                    # Experiment 3 paced Groq run
+python -m validation.track_b.saved_labels --generation                         # Experiment 4
+python -m validation.extraction.evaluate                                       # Experiment 5
+```
+
+Results are written to `docs/study_materials/track_b/results/` and `validation/extraction/results/`; [docs/study_materials/](docs/study_materials/README.md) indexes them. Live results depend on the account's rate limits and on hosted models that change without notice, so they will not match the saved files exactly.
+
+## Limitations
+
+The benchmark was labeled by one annotator (a blind second-annotation kit is in [docs/study_materials/track_b/annotation/](docs/study_materials/track_b/annotation/README.md)); receipts are synthetic and voice input is text-to-speech; the vocabulary is English and leans toward Western and South Asian staples. Accounts have no email verification, password reset, or login rate limit, and the optional FastAPI service has no authentication and must not be exposed publicly. See [Section 6 of the report](docs/FINAL_REPORT.md#6-limitations-and-ethics) and [docs/safety_privacy.md](docs/safety_privacy.md).
+
+## Project history
+
+| Checkpoint | Deliverable |
+| --- | --- |
+| 1 | Problem definition, literature review ([literature/BIBLIOGRAPHY.md](literature/BIBLIOGRAPHY.md)), [proposal](proposal/PROPOSAL.md), [reflections](reflections/) |
+| 2 | Prompt and pipeline validation ([validation/](validation/), [PROMPTING_PROTOCOL.md](validation/PROMPTING_PROTOCOL.md)) |
+| 3 | Integrated prototype and recommendation evaluation ([validation/recommendations/REPORT.md](validation/recommendations/REPORT.md), [docs/use-cases.md](docs/use-cases.md)) |
+| 4 | Accounts and hosted storage, Track B evaluation, redesigned diet filter and receipt pipeline, [final report](docs/FINAL_REPORT.md) |
+
+## License
+
+ChefNova's code and documentation are released under the [MIT License](LICENSE). The papers in `literature/` belong to their authors and keep their own licenses.
