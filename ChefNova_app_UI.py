@@ -1464,7 +1464,7 @@ def require_login():
                 your time and your taste.</div>
                 <div class="auth-points">
                     <div><span>🧾</span>Receipts, typed lists or your voice become a pantry you confirm.</div>
-                    <div><span>🥗</span>Every recipe is checked against your diet and allergens in code.</div>
+                    <div><span>🥗</span>Every recipe is checked against your diet and avoid list in code.</div>
                     <div><span>🗓</span>Plan the week around what expires first, with one shopping list.</div>
                 </div>
             </div>
