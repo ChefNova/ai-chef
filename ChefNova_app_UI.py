@@ -1184,8 +1184,8 @@ def refresh_recommendations():
         result = recommend_recipes(
             st.session_state.inventory,
             current_constraints(),
-            api_key=(st.session_state.gemini_api_key or "").strip() or None,
-            groq_api_key=(st.session_state.groq_api_key or "").strip() or None,
+            api_key=ai_key("gemini"),
+            groq_api_key=ai_key("groq"),
             provider_cooldowns=st.session_state.setdefault("recipe_provider_cooldowns", {}),
         )
     finally:
@@ -1221,8 +1221,8 @@ def recipe_labels(recipes, constraints):
             known.update(label_ingredients(
                 new,
                 store,
-                (st.session_state.groq_api_key or "").strip() or os.getenv("GROQ_API_KEY"),
-                (st.session_state.gemini_api_key or "").strip() or os.getenv("GEMINI_API_KEY"),
+                ai_key("groq"),
+                ai_key("gemini"),
                 fields=fields,
                 passes=2,  # Two labelings; any disagreement becomes "disputed" and warns.
             ))
@@ -1738,13 +1738,25 @@ def show_freshness():
 
 
 # ---------- Home ----------
+def ai_key(provider):
+    """The key ChefNova uses for "groq" or "gemini": the visitor's own, typed this session, or else
+    the server's GROQ_API_KEY / GEMINI_API_KEY. A server key stays on the server: it is never copied
+    into session state, because the key boxes send their values to the browser."""
+    typed = (st.session_state.get(f"{provider}_api_key") or "").strip()
+    return typed or os.getenv(f"{provider.upper()}_API_KEY", "").strip() or None
+
+
 def ai_connected():
-    return bool((st.session_state.get("groq_api_key") or "").strip() or (st.session_state.get("gemini_api_key") or "").strip())
+    return bool(ai_key("groq") or ai_key("gemini"))
 
 
 def ai_provider_names():
-    names = [name for name, key in (("Groq", "groq_api_key"), ("Gemini", "gemini_api_key"))
-             if (st.session_state.get(key) or "").strip()]
+    names = []
+    for name, provider in (("Groq", "groq"), ("Gemini", "gemini")):
+        if (st.session_state.get(f"{provider}_api_key") or "").strip():
+            names.append(name)
+        elif ai_key(provider):
+            names.append(f"{name} (shared key)")
     return " + ".join(names)
 
 
@@ -1983,7 +1995,7 @@ def show_inventory():
                         key="extract_receipt",
                         use_container_width=True,
                         type="primary",
-                        disabled=not (st.session_state.groq_api_key.strip() or st.session_state.gemini_api_key.strip()),
+                        disabled=not ai_connected(),
                     ):
                         temp_path = None
                         try:
@@ -2001,8 +2013,8 @@ def show_inventory():
 
                                 result = extract_receipt(
                                     temp_path,
-                                    gemini_api_key=st.session_state.gemini_api_key.strip(),
-                                    groq_api_key=st.session_state.groq_api_key.strip() or None,
+                                    gemini_api_key=ai_key("gemini"),
+                                    groq_api_key=ai_key("groq"),
                                     progress=show_stage,
                                 )
                                 status.update(
@@ -2070,8 +2082,8 @@ def show_inventory():
                     with st.spinner("ChefNova is structuring your groceries..."):
                         parsed, source = extract_groceries_from_text(
                             manual_text,
-                            gemini_api_key=st.session_state.gemini_api_key.strip() or None,
-                            groq_api_key=st.session_state.groq_api_key.strip() or None,
+                            gemini_api_key=ai_key("gemini"),
+                            groq_api_key=ai_key("groq"),
                         )
                     if parsed:
                         parsed = drop_lacking(parsed, manual_text)
@@ -2093,7 +2105,7 @@ def show_inventory():
                     if audio_hash != st.session_state.last_inventory_audio_hash:
                         transcript, error = speech_to_text(
                             inventory_audio,
-                            groq_api_key=st.session_state.groq_api_key.strip() or None,
+                            groq_api_key=ai_key("groq"),
                         )
                         st.session_state.last_inventory_audio_hash = audio_hash
                         if error:
@@ -2103,8 +2115,8 @@ def show_inventory():
                             with st.spinner("ChefNova is structuring your groceries..."):
                                 parsed, source = extract_groceries_from_text(
                                     transcript,
-                                    gemini_api_key=st.session_state.gemini_api_key.strip() or None,
-                                    groq_api_key=st.session_state.groq_api_key.strip() or None,
+                                    gemini_api_key=ai_key("gemini"),
+                                    groq_api_key=ai_key("groq"),
                                 )
                             if parsed:
                                 parsed = drop_lacking(parsed, transcript)
@@ -2551,7 +2563,7 @@ def show_recommendations():
         if audio_hash != st.session_state.last_refine_audio_hash:
             transcript, error = speech_to_text(
                 audio,
-                groq_api_key=st.session_state.groq_api_key.strip() or None,
+                groq_api_key=ai_key("groq"),
             )
             st.session_state.last_refine_audio_hash = audio_hash
             if error:
@@ -2819,8 +2831,8 @@ def show_package_check(disputed, names, checks):
             with st.spinner("Reading the label…"):
                 result = read_label(
                     text,
-                    (st.session_state.groq_api_key or "").strip() or os.getenv("GROQ_API_KEY"),
-                    (st.session_state.gemini_api_key or "").strip() or os.getenv("GEMINI_API_KEY"),
+                    ai_key("groq"),
+                    ai_key("gemini"),
                 )
             st.session_state.label_reading = {"name": target, "product": product.strip(), "text": text,
                                               "reading": result}
@@ -3215,8 +3227,8 @@ def fetch_plan_ideas():
     result = recommend_recipes(
         st.session_state.inventory,
         constraints,
-        api_key=(st.session_state.gemini_api_key or "").strip() or None,
-        groq_api_key=(st.session_state.groq_api_key or "").strip() or None,
+        api_key=ai_key("gemini"),
+        groq_api_key=ai_key("groq"),
         provider_cooldowns=st.session_state.setdefault("recipe_provider_cooldowns", {}),
     )
     st.session_state.plan_error = result.error

@@ -492,6 +492,41 @@ def test_api_keys_are_never_written_to_the_database(isolated_database):
         assert SESSION_ONLY_KEY.encode() not in path.read_bytes(), path.name
 
 
+SERVER_KEY = "gsk_SERVER-side-shared-key"
+
+
+def page_text(session):
+    return " ".join(str(element.value) for kind in ("markdown", "caption", "info") for element in getattr(session, kind))
+
+
+def test_a_server_key_means_nobody_has_to_type_one(monkeypatch):
+    """A deployment can set GROQ_API_KEY so visitors need no key of their own."""
+    monkeypatch.setenv("GROQ_API_KEY", SERVER_KEY)
+    session = new_session()
+    assert "Your AI chef is ready" in page_text(session) and "Groq (shared key)" in page_text(session)
+    click(session, "My Inventory")
+    assert "AI connected (Groq (shared key))" in page_text(session)
+    assert "needs your free AI key" not in page_text(session)
+
+
+def test_a_server_key_never_reaches_the_browser(monkeypatch):
+    """The server key is used on the server only: not in session state, a widget, or the page."""
+    monkeypatch.setenv("GROQ_API_KEY", SERVER_KEY)
+    session = new_session()
+    click(session, "My Inventory")
+    assert session.session_state["groq_api_key"] == ""
+    assert all(SERVER_KEY not in str(box.value) for box in session.text_input)
+    assert SERVER_KEY not in page_text(session)
+
+
+def test_a_key_the_visitor_types_is_used_instead_of_the_server_key(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", SERVER_KEY)
+    session = new_session()
+    session.text_input(key="groq_api_key_input").set_value(SESSION_ONLY_KEY).run()
+    assert session.session_state["groq_api_key"] == SESSION_ONLY_KEY
+    assert "Groq (shared key)" not in page_text(session) and "Groq connected" in page_text(session)
+
+
 # ---------- Failures ----------
 def test_unusable_database_shows_an_error_instead_of_crashing(tmp_path, monkeypatch):
     blocker = tmp_path / "not-a-folder"

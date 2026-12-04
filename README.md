@@ -117,7 +117,7 @@ pip install -r app/requirements.txt
 streamlit run ChefNova_app_UI.py                        # http://localhost:8501
 ```
 
-Enter your own Groq and/or Gemini API key in the key card on **Home**; either provider works on its own. Keys can instead go in `app/.env` as `GROQ_API_KEY` and `GEMINI_API_KEY` (see [app/.env.example](app/.env.example)). No key is stored in this repository. Without `CHEFNOVA_DATABASE_URL`, data is saved to a local SQLite file. Google sign-in, Supabase, and troubleshooting are covered in [app/INSTALL.md](app/INSTALL.md).
+Enter your own Groq and/or Gemini API key in the key card on **Home**; either provider works on its own. Keys can instead go in `app/.env` as `GROQ_API_KEY` and `GEMINI_API_KEY` (see [app/.env.example](app/.env.example)), or in the host's environment when deployed; then nobody has to type a key, the app shows it as a shared key, and it never reaches the browser. A key typed in the app is used instead and stays in that browser session. No key is stored in this repository. Without `CHEFNOVA_DATABASE_URL`, data is saved to a local SQLite file. Google sign-in, Supabase, and troubleshooting are covered in [app/INSTALL.md](app/INSTALL.md).
 
 Run the tests (10 are skipped unless a Postgres test URL is set):
 
