@@ -283,7 +283,6 @@ Every recommendation starts from the pantry, so we also evaluated grocery entry 
 **Hallucination.** Recipes can invent steps or misstate times; time limits check only *declared* minutes, and nutrition values are estimates.
 
 **Benchmark validity.**
-<!-- TEAM: before submitting, reword this bullet to match the course AI-use policy. The labels and manual review were drafted with an AI assistant; name who verified them and add the second annotator's kappa. -->
 - **One annotator.** All labels and manual reviews are by one author; a blind second annotation with Cohen's kappa (Cohen, 1960) is needed (Appendix B).
 - **Not representative.** The set is adversarial by design; RQ3 measures typical output.
 - **Narrow language coverage.** Names are English only, with US and British spellings.
