@@ -13,6 +13,7 @@ every number per participant, with no averages presented as findings and no sign
 | [questionnaires.md](questionnaires.md) | Single Ease Question (after each task), SUS, UMUX-Lite, trust items, interview |
 | [coding.md](coding.md) | How to turn notes into themes (trust, usefulness, friction) |
 | `data/` | The four sheets you fill in (CSV). Use participant IDs (P1, P2, P3), never names |
+| `data/interviews/` | Each participant's full responses: task ease, every questionnaire answer, and their interview answers word for word ([P1](data/interviews/P1.md), [P2](data/interviews/P2.md), [P3](data/interviews/P3.md)) |
 | `results/` | Written by the analysis script |
 
 ## Running it
