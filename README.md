@@ -96,7 +96,7 @@ docs/
     track_b/                    benchmark dataset, protocol, raw results, manual review
     track_b/annotation/         blind sheet and guide for a second annotator
   figures/                    report figures: charts, architecture and schema diagrams
-tests/                      pytest suite (389 tests)
+tests/                      pytest suite (392 tests)
 validation/
   track_b/                    Experiments 1–4 (benchmark, saved labels, charts, agreement)
   extraction/                 Experiment 5 (synthetic receipts, typed lists, voice)
